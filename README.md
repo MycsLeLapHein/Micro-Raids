@@ -30,9 +30,14 @@ src/ui/             React : ressources, combat, carte, 5 onglets, popup « Réco
 tests/              tests Vitest
 ```
 
-## Carte et raids
+## Carte
 
-Glissez la carte, touchez une patrouille, un gisement ou le Boss, composez l'escouade : elle part de la Base, contourne les obstacles, combat ou récolte, puis rapporte le butin. Une seule escouade à la fois. Le tiroir est la zone 1, le Potager et le Grenier ont leur propre carte.
+Grande carte en relief vue en biais, inspirée du genre stratégie mobile, avec des visuels originaux.
+
+- Glisser pour se déplacer, pincer ou molette pour zoomer, mini-carte et recherche 🔍.
+- Jusqu'à 3 escouades en même temps, à suivre, regarder ou rappeler.
+- Brouillard : les marches et l'éclaireur (avion en papier) découvrent la carte.
+- Le tiroir est la zone 1, le Potager et le Grenier ont leur propre carte.
 
 ## Règles du MVP
 
@@ -41,7 +46,7 @@ Glissez la carte, touchez une patrouille, un gisement ou le Boss, composez l'esc
 - Synergies : 2 unités d'une faction +10 % PV/ATK, 3 +20 %. Un type de troupe déployé compte pour 1 si un Champion de sa faction est présent.
 - Gains hors-ligne calculés depuis la dernière sauvegarde, plafonnés à 12 h.
 - Sauvegarde automatique dans `localStorage` (propre à chaque appareil et navigateur).
-- « Raids automatiques » : l'escouade enchaîne les cibles tant que le jeu est ouvert, et vise plus bas après deux défaites.
+- « Raids automatiques » : quand aucune escouade n'est dehors, la formation enchaîne les cibles tant que le jeu est ouvert, et vise plus bas après deux défaites.
 
 Les réglages d'équilibrage sont dans `src/data/balance.ts` et `src/data/biomes.ts`.
 

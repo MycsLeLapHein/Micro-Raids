@@ -2,15 +2,15 @@
 import { MAP_H, MAP_W, OBSTACLES } from '../../data/maps';
 
 export type Point = [number, number];
-const CELL = 40;
-const MARGIN = 24;
+const CELL = 80;
+const MARGIN = 36;
 const COLS = Math.ceil(MAP_W / CELL), ROWS = Math.ceil(MAP_H / CELL);
 
 export const blocked = (x: number, y: number) =>
   OBSTACLES.some((o) => x > o.x - MARGIN && x < o.x + o.w + MARGIN && y > o.y - MARGIN && y < o.y + o.h + MARGIN);
 
 function clear(a: Point, b: Point) {
-  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4);
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6);
   for (let i = 1; i < n; i++) {
     if (blocked(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false;
   }

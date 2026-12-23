@@ -11,6 +11,7 @@ import { GachaTab } from './ui/tabs/GachaTab';
 import { MapTab } from './ui/tabs/MapTab';
 import { TroopsTab } from './ui/tabs/TroopsTab';
 import { useWide } from './ui/useMedia';
+import { camera } from './ui/camera';
 import { useGame } from './store/useGame';
 import { isFight } from './game/map/targets';
 
@@ -30,18 +31,19 @@ export function App() {
   const wide = useWide();
   const { watching } = useRaidHud();
   const { game } = useGame();
-  const raid = game.raid;
-  const showCombat = !!raid && isFight(raid.kind) && raid.phase !== 'aller';
+  // Le combat choisi, sinon (sur PC) le premier en cours.
+  const watched = game.raids.find((r) => r.id === watching);
+  const fighting = watched ?? game.raids.find((r) => isFight(r.kind) && r.phase === 'action');
 
   return (
     <div className="mx-auto flex h-dvh max-w-[1800px] flex-col">
       <ResourceBar />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="h-[45%] shrink-0 border-b-4 border-black lg:h-auto lg:flex-1 lg:border-r-4 lg:border-b-0">
-          {!wide && watching && raid ? <CombatView closable /> : <MapView onPick={pick} />}
+        <div className={`shrink-0 border-b-4 border-black lg:h-auto lg:flex-1 lg:border-r-4 lg:border-b-0 ${tab === 'carte' ? 'h-[62%]' : 'h-[45%]'}`}>
+          {!wide && watched ? <CombatView raidId={watched.id} closable /> : <MapView onPick={pick} />}
         </div>
         <div className="flex min-h-0 flex-1 flex-col lg:w-[440px] lg:flex-none">
-          {wide && showCombat && <div className="h-[42%] shrink-0 border-b-4 border-black"><CombatView closable={false} /></div>}
+          {wide && fighting && <div className="h-[42%] shrink-0 border-b-4 border-black"><CombatView raidId={fighting.id} closable={false} /></div>}
           <main className="min-h-0 flex-1 overflow-y-auto bg-[#6d5a44] p-3">
             {tab === 'carte' && <MapTab onPick={pick} />}
             {tab === 'base' && <BaseTab />}
@@ -60,7 +62,7 @@ export function App() {
           </nav>
         </div>
       </div>
-      {picked && <TargetDialog key={picked} id={picked} onClose={() => setPicked(null)} />}
+      {picked && <TargetDialog key={picked} id={picked} onClose={() => { camera.selected = null; setPicked(null); }} />}
       <AfkPopup />
     </div>
   );

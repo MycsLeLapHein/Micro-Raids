@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { BIOMES } from '../data/biomes';
 import { SLOTS } from '../data/gear';
 import { BattleRenderer, VIEW_H, VIEW_W } from '../render/battleRenderer';
-import { queue, runtime, setSpeed, useRaidHud, watch } from '../store/raid';
+import { queue, runtimeOf, setSpeed, shown, useRaidHud, watch } from '../store/raid';
 import { useGame } from '../store/useGame';
 import { fmt, RES } from './format';
 
@@ -21,7 +21,7 @@ export function SpeedButtons() {
 }
 
 /** Vue de côté du combat en cours. `closable` : bouton de retour à la carte (mobile). */
-export function CombatView({ closable }: { closable: boolean }) {
+export function CombatView({ raidId, closable }: { raidId: number; closable: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { game } = useGame();
   const hud = useRaidHud();
@@ -32,12 +32,14 @@ export function CombatView({ closable }: { closable: boolean }) {
     const canvas = ref.current!;
     const g = canvas.getContext('2d')!;
     const renderer = new BattleRenderer();
-    let last = performance.now(), frame = 0, current = runtime.battle;
+    let last = performance.now(), frame = 0, current = runtimeOf(raidId).battle;
+    shown.id = raidId;
     queue.length = 0;
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (current !== runtime.battle) { current = runtime.battle; renderer.reset(); }
+      const live = runtimeOf(raidId).battle;
+      if (current !== live) { current = live; renderer.reset(); }
       renderer.push(queue.splice(0));
       const dpr = Math.min(2, devicePixelRatio || 1);
       const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
@@ -54,16 +56,16 @@ export function CombatView({ closable }: { closable: boolean }) {
       frame = requestAnimationFrame(loop);
     };
     frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
-  }, []);
+    return () => { cancelAnimationFrame(frame); shown.id = null; };
+  }, [raidId]);
 
-  const raid = game.raid;
-  const battle = runtime.battle;
+  const raid = game.raids.find((r) => r.id === raidId);
+  const battle = runtimeOf(raidId).battle;
   const loot = raid?.loot;
   return (
     <section className="flex h-full min-h-0 flex-col bg-[#1b140e]">
       <div className="flex items-center justify-between gap-2 px-2 py-1 text-white">
-        {closable && <button onClick={() => watch(false)} className="h-8 rounded-lg border-2 border-black bg-[#fff8e7] px-2 text-sm font-black text-black">← Carte</button>}
+        {closable && <button onClick={() => watch(null)} className="h-8 rounded-lg border-2 border-black bg-[#fff8e7] px-2 text-sm font-black text-black">← Carte</button>}
         <div className="min-w-0 flex-1 truncate text-sm font-extrabold">
           {battle ? <>Niv. {battle.level} {battle.level === BIOMES[battle.biome].last && <span className="text-red-400">BOSS </span>}· {BIOMES[battle.biome].name}</> : 'Combat'}
         </div>

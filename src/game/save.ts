@@ -20,7 +20,10 @@ export function newGame(now: number): GameState {
     champions: { bouchon: { level: 1, stars: 1 }, elastika: { level: 1, stars: 1 } },
     team: [ { id: 'bouchon', row: 0, lane: 1 }, { id: 'elastika', row: 2, lane: 1 } ],
     zone: 'evier',
-    raid: null,
+    raids: [],
+    nextRaid: 1,
+    explored: {},
+    scout: null,
     autoRaid: false,
     lossStreak: 0,
     respawn: {},
@@ -37,7 +40,7 @@ export function storage(): Store | null {
 }
 
 /** Complète une sauvegarde plus ancienne avec les champs ajoutés depuis. */
-function migrate(data: GameState & { lancerShare?: number; hunt?: { biome: GameState['zone'] } }, now: number): GameState {
+function migrate(data: GameState & { lancerShare?: number; hunt?: { biome: GameState['zone'] }; raid?: unknown }, now: number): GameState {
   const base = newGame(now);
   const out = { ...base, ...data };
   for (const key of ['resources', 'pending', 'buildings', 'troops', 'deploy', 'trainWeights', 'research'] as const)
@@ -47,6 +50,7 @@ function migrate(data: GameState & { lancerShare?: number; hunt?: { biome: GameS
     out.trainWeights = { ...base.trainWeights, lanciers: l, tireurs: 10 - l };
   }
   if (!data.zone && data.hunt) out.zone = data.hunt.biome;
+  delete (out as { raid?: unknown }).raid;
   return out;
 }
 

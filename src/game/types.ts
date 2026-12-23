@@ -38,7 +38,11 @@ export interface GameState {
   team: Placement[];
   /** Carte affichée. */
   zone: BiomeId;
-  raid: Raid | null;
+  raids: Raid[];
+  nextRaid: number;
+  /** Cases découvertes par zone : une chaîne de '0' et '1'. */
+  explored: Partial<Record<BiomeId, string>>;
+  scout: Scout | null;
   autoRaid: boolean;
   lossStreak: number;
   /** Instant (ms) à partir duquel une cible vaincue réapparaît. */
@@ -54,7 +58,9 @@ export interface Loot {
   lost: number; firstClear: boolean; item?: Item;
 }
 export type TargetKind = 'patrouille' | 'boss' | 'vis' | 'resine';
+export interface Scout { zone: BiomeId; from: [number, number]; to: [number, number]; t: number; dur: number }
 export interface Raid {
+  id: number;
   targetId: string; kind: TargetKind; level: number; zone: BiomeId; squad: Squad;
   path: [number, number][];
   phase: 'aller' | 'action' | 'retour';

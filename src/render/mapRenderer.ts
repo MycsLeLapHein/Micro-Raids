@@ -1,135 +1,300 @@
+/**
+ * Grande carte vue en biais : le sol est aplati (TILT), les objets ont une hauteur,
+ * les personnages restent debout et se masquent selon leur profondeur.
+ */
 import { BIOMES } from '../data/biomes';
-import { BASE_POS, MAP_H, MAP_W, OBSTACLES } from '../data/maps';
+import { BASE_POS, FOG_CELL, MAP_H, MAP_W, OBSTACLES, TILT } from '../data/maps';
+import type { Obstacle } from '../data/maps';
+import { FOG_COLS, FOG_ROWS, exploredOf } from '../game/map/fog';
 import { pointAt } from '../game/map/path';
 import { isFight, levelPower } from '../game/map/targets';
 import type { Target } from '../game/map/targets';
-import type { BiomeId, GameState } from '../game/types';
+import { raidPos } from '../game/raid';
+import type { BiomeId, GameState, Raid } from '../game/types';
 import { hasSprite, sprite } from './sprites';
 
-const cache = new Map<BiomeId, HTMLCanvasElement>();
-const FLOORS: Record<BiomeId, [string, string]> = { evier: ['#c99a62', '#b8864f'], potager: ['#7a5232', '#6b4529'], grenier: ['#a8875f', '#97764f'] };
+export interface Camera { x: number; y: number; zoom: number }
+export const toScreen = (c: Camera, w: number, h: number, x: number, y: number): [number, number] =>
+  [w / 2 + (x - c.x) * c.zoom, h / 2 + (y - c.y) * c.zoom * TILT];
+export const toWorld = (c: Camera, w: number, h: number, sx: number, sy: number): [number, number] =>
+  [c.x + (sx - w / 2) / c.zoom, c.y + (sy - h / 2) / (c.zoom * TILT)];
 
-/** Décor procédural, dessiné une fois par zone. */
-function decor(zone: BiomeId) {
-  let c = cache.get(zone);
+export const MARCH_COLORS = ['#ffe14d', '#5ee7ff', '#ff8ad8'];
+export const marchColor = (r: Raid) => MARCH_COLORS[r.id % MARCH_COLORS.length];
+
+const FLOORS: Record<BiomeId, [string, string, string]> = {
+  evier: ['#c99a62', '#b8864f', '#8d6235'], potager: ['#7f9a45', '#6c8739', '#546b2a'], grenier: ['#a8875f', '#97764f', '#735737'],
+};
+const grounds = new Map<BiomeId, HTMLCanvasElement>();
+
+const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+/** Sol à plat, dessiné une fois par zone (en demi-résolution). */
+function ground(zone: BiomeId) {
+  let c = grounds.get(zone);
   if (c) return c;
   c = document.createElement('canvas');
-  c.width = MAP_W; c.height = MAP_H;
+  c.width = MAP_W / 2; c.height = MAP_H / 2;
   const g = c.getContext('2d')!;
-  const [base, grain] = FLOORS[zone];
+  g.scale(0.5, 0.5);
+  const [base, grain, dark] = FLOORS[zone];
+  const rng = seeded(zone.length * 977);
   g.fillStyle = base; g.fillRect(0, 0, MAP_W, MAP_H);
-  g.strokeStyle = grain; g.lineWidth = 6;
-  for (let y = 30; y < MAP_H; y += 55) {
+  // Relief du sol : grandes taches claires et sombres.
+  for (let i = 0; i < 90; i++) {
+    const x = rng() * MAP_W, y = rng() * MAP_H, r = 90 + rng() * 260;
+    const spot = g.createRadialGradient(x, y, 0, x, y, r);
+    spot.addColorStop(0, i % 2 ? 'rgba(255,235,190,.22)' : 'rgba(60,30,10,.22)');
+    spot.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = spot; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  g.strokeStyle = grain; g.lineWidth = 7;
+  for (let y = 40; y < MAP_H; y += 90) {
     g.beginPath(); g.moveTo(0, y);
-    g.bezierCurveTo(400, y - 22, 900, y + 26, MAP_W, y - 6);
+    g.bezierCurveTo(900, y - 40, 2100, y + 50, MAP_W, y - 10);
     g.stroke();
   }
-  g.strokeStyle = '#111';
-  const shape = (fill: string, draw: () => void) => {
-    g.beginPath(); draw(); g.fillStyle = fill; g.fill(); g.lineWidth = 5; g.stroke();
-  };
-  for (const o of OBSTACLES) {
-    const vertical = o.h > o.w;
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(o.x + 12, o.y + 14, o.w, o.h);
-    if (o.kind === 'regle') {
-      shape(zone === 'potager' ? '#8d6e63' : '#cfd8dc', () => g.roundRect(o.x, o.y, o.w, o.h, 6));
-      g.lineWidth = 3;
-      for (let x = o.x + 14, i = 0; x < o.x + o.w - 8; x += 18, i++) {
-        g.beginPath(); g.moveTo(x, o.y); g.lineTo(x, o.y + (i % 5 ? 14 : 28)); g.stroke();
-      }
-    } else if (o.kind === 'crayon') {
-      const color = zone === 'potager' ? '#43a047' : vertical ? '#fdd835' : '#1e88e5';
-      shape(color, () => g.rect(o.x, o.y + (vertical ? 50 : 0), o.w - (vertical ? 0 : 60), o.h - (vertical ? 50 : 0)));
-      shape('#ffcc99', () => {
-        if (vertical) { g.moveTo(o.x, o.y + 50); g.lineTo(o.x + o.w / 2, o.y); g.lineTo(o.x + o.w, o.y + 50); }
-        else { g.moveTo(o.x + o.w - 60, o.y); g.lineTo(o.x + o.w, o.y + o.h / 2); g.lineTo(o.x + o.w - 60, o.y + o.h); }
-        g.closePath();
-      });
-    } else if (o.kind === 'gomme') {
-      shape(zone === 'potager' ? '#e53935' : zone === 'grenier' ? '#b98a55' : '#f48fb1', () => g.roundRect(o.x, o.y, o.w, o.h, 24));
-      shape('#5c6bc0', () => g.rect(o.x + o.w * 0.55, o.y, o.w * 0.2, o.h));
-    } else {
-      const cx = o.x + o.w / 2, cy = o.y + o.h / 2, r = Math.min(o.w, o.h) / 2;
-      shape(zone === 'potager' ? '#9e9d24' : '#90a4ae', () => g.arc(cx, cy, r, 0, 7));
-      shape('#546e7a', () => g.rect(cx - r * 0.6, cy - 10, r * 1.2, 20));
-      shape('#546e7a', () => g.rect(cx - 10, cy - r * 0.6, 20, r * 1.2));
-    }
+  // Menus débris : copeaux, trombones, poussière.
+  for (let i = 0; i < 520; i++) {
+    const x = rng() * MAP_W, y = rng() * MAP_H, kind = rng();
+    g.save(); g.translate(x, y); g.rotate(rng() * 6.3);
+    g.lineCap = 'round';
+    if (kind < 0.5) { g.fillStyle = dark; g.beginPath(); g.ellipse(0, 0, 4 + rng() * 10, 3 + rng() * 5, 0, 0, 7); g.fill(); }
+    else if (kind < 0.85) { g.strokeStyle = '#f0d9a8'; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 12 + rng() * 12, 0, 3.6); g.stroke(); }
+    else { g.strokeStyle = '#90a4ae'; g.lineWidth = 5; g.beginPath(); g.roundRect(-30, -10, 60, 20, 10); g.moveTo(-18, -3); g.lineTo(22, -3); g.stroke(); }
+    g.restore();
   }
-  // Parois.
-  g.lineWidth = 34; g.strokeStyle = '#5d3b1e'; g.strokeRect(0, 0, MAP_W, MAP_H);
-  g.lineWidth = 6; g.strokeStyle = '#111'; g.strokeRect(17, 17, MAP_W - 34, MAP_H - 34);
-  cache.set(zone, c);
+  grounds.set(zone, c);
   return c;
 }
 
-function text(g: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, color = '#fff') {
+const fog = { canvas: null as HTMLCanvasElement | null, key: '' };
+const FOG_PX = 8;
+/** Voile de brouillard en basse résolution : l'agrandissement adoucit ses bords. */
+function fogLayer(explored: string) {
+  fog.canvas ??= Object.assign(document.createElement('canvas'), { width: FOG_COLS * FOG_PX, height: FOG_ROWS * FOG_PX });
+  if (fog.key !== explored) {
+    fog.key = explored;
+    const g = fog.canvas.getContext('2d')!;
+    g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, fog.canvas.width, fog.canvas.height);
+    g.fillStyle = 'rgba(28,24,40,.93)'; g.fillRect(0, 0, fog.canvas.width, fog.canvas.height);
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < explored.length; i++) {
+      if (explored[i] !== '1') continue;
+      const x = ((i % FOG_COLS) + 0.5) * FOG_PX, y = (Math.floor(i / FOG_COLS) + 0.5) * FOG_PX;
+      const hole = g.createRadialGradient(x, y, FOG_PX * 0.4, x, y, FOG_PX * 1.3);
+      hole.addColorStop(0, '#000'); hole.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = hole; g.fillRect(x - FOG_PX * 2, y - FOG_PX * 2, FOG_PX * 4, FOG_PX * 4);
+    }
+  }
+  return fog.canvas;
+}
+
+const OBSTACLE_COLORS: Record<Obstacle['kind'], [string, string]> = {
+  regle: ['#dfe6ea', '#90a4ae'], crayon: ['#fdd835', '#c49000'], gomme: ['#f48fb1', '#c2557a'],
+  vis: ['#b0bec5', '#607d8b'], bobine: ['#e53935', '#8e1c1a'], boite: ['#c89a62', '#8a6236'],
+};
+
+/** Un objet en relief : ombre, flancs puis dessus, en coordonnées écran. */
+function obstacle(g: CanvasRenderingContext2D, o: Obstacle, cam: Camera, w: number, h: number) {
+  const [x, y] = toScreen(cam, w, h, o.x, o.y);
+  const ow = o.w * cam.zoom, od = o.h * cam.zoom * TILT, up = o.height * cam.zoom;
+  const [top, side] = OBSTACLE_COLORS[o.kind];
+  g.lineWidth = Math.max(1.5, 4 * cam.zoom); g.strokeStyle = '#111';
+  const paint = (fill: string, path: () => void) => { g.beginPath(); path(); g.fillStyle = fill; g.fill(); g.stroke(); };
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.fillRect(x + up * 0.35, y + up * 0.25, ow, od);
+  if (o.kind === 'vis' || o.kind === 'bobine') {
+    const cx = x + ow / 2, cy = y + od / 2, rx = ow / 2, ry = od / 2;
+    paint(side, () => { g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI); g.lineTo(cx - rx, cy - up); g.ellipse(cx, cy - up, rx, ry, 0, Math.PI, 0, true); g.closePath(); });
+    paint(top, () => g.ellipse(cx, cy - up, rx, ry, 0, 0, 7));
+    if (o.kind === 'vis') { paint(side, () => g.rect(cx - rx * 0.6, cy - up - ry * 0.12, rx * 1.2, ry * 0.24)); paint(side, () => g.rect(cx - rx * 0.12, cy - up - ry * 0.6, rx * 0.24, ry * 1.2)); }
+    else { paint('#d7a86e', () => g.ellipse(cx, cy - up, rx * 0.5, ry * 0.5, 0, 0, 7)); paint('#5d4037', () => g.ellipse(cx, cy - up, rx * 0.18, ry * 0.18, 0, 0, 7)); }
+    return;
+  }
+  paint(side, () => g.rect(x, y + od - up, ow, up));
+  paint(top, () => g.roundRect(x, y - up, ow, od, o.kind === 'gomme' ? 18 * cam.zoom : 4 * cam.zoom));
+  if (o.kind === 'regle') {
+    for (let i = 1; i * 26 < o.w - 10; i++) { const tx = x + i * 26 * cam.zoom; g.beginPath(); g.moveTo(tx, y - up); g.lineTo(tx, y - up + od * (i % 5 ? 0.25 : 0.5)); g.stroke(); }
+  } else if (o.kind === 'crayon') {
+    const vertical = o.h > o.w, tip = 90 * cam.zoom * (vertical ? TILT : 1);
+    paint('#ffcc99', () => {
+      if (vertical) { g.moveTo(x, y - up); g.lineTo(x + ow / 2, y - up - tip); g.lineTo(x + ow, y - up); }
+      else { g.moveTo(x + ow, y - up); g.lineTo(x + ow + tip, y - up + od / 2); g.lineTo(x + ow, y - up + od); }
+      g.closePath();
+    });
+  } else if (o.kind === 'gomme') paint('#5c6bc0', () => g.rect(x + ow * 0.55, y - up, ow * 0.18, od));
+  else { paint(side, () => g.rect(x + ow * 0.44, y - up, ow * 0.12, od)); paint('#fff3d6', () => g.rect(x + ow * 0.12, y - up + od * 0.2, ow * 0.25, od * 0.3)); }
+}
+
+function label(g: CanvasRenderingContext2D, t: string, x: number, y: number, size: number, color = '#fff') {
   g.font = `900 ${size}px system-ui, sans-serif`;
   g.textAlign = 'center';
-  g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#111';
+  g.lineWidth = Math.max(3, size / 4); g.lineJoin = 'round'; g.strokeStyle = '#111';
   g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y);
 }
 
-function icon(g: CanvasRenderingContext2D, name: string, x: number, y: number, size: number) {
+/** Image posée debout sur le sol : (x, y) est le point d'appui. */
+function stand(g: CanvasRenderingContext2D, name: string, x: number, y: number, size: number) {
+  g.fillStyle = 'rgba(0,0,0,.3)';
+  g.beginPath(); g.ellipse(x, y, size * 0.4, size * 0.14, 0, 0, 7); g.fill();
   const img = sprite(name);
-  if (img) g.drawImage(img, x - size / 2, y - size / 2, size, size);
-  else { g.fillStyle = '#ef5350'; g.beginPath(); g.arc(x, y, size / 3, 0, 7); g.fill(); }
+  if (img) g.drawImage(img, x - size / 2, y - size * 0.9, size, size);
+  else { g.fillStyle = '#ef5350'; g.beginPath(); g.arc(x, y - size / 3, size / 4, 0, 7); g.fill(); }
 }
 
 export const spriteOfTarget = (t: Pick<Target, 'kind' | 'zone'>) =>
   t.kind === 'boss' ? BIOMES[t.zone].boss.sprite : t.kind === 'patrouille' ? BIOMES[t.zone].front.sprite : `gisement-${t.kind}`;
+export const membersOf = (r: Raid): string[] =>
+  r.squad.team.length ? r.squad.team.map((p) => p.id) : Object.entries(r.squad.troops).filter(([, n]) => n > 0).map(([id]) => id);
 
-export function drawMap(g: CanvasRenderingContext2D, s: GameState, list: Target[], power: number, clock: number) {
-  const zone = s.zone;
+export interface Scene {
+  state: GameState; targets: Target[]; power: number; clock: number; selected: [number, number] | null;
+}
+
+export function drawMap(g: CanvasRenderingContext2D, w: number, h: number, cam: Camera, scene: Scene) {
+  const { state: s, targets: list, power, clock } = scene;
+  const zone = s.zone, z = cam.zoom;
+  g.fillStyle = '#1b140e'; g.fillRect(0, 0, w, h);
+  const [ox, oy] = toScreen(cam, w, h, 0, 0);
   const custom = hasSprite(`carte-${zone}`) ? sprite(`carte-${zone}`) : null;
-  g.drawImage(custom ?? decor(zone), 0, 0, MAP_W, MAP_H);
-  const raid = s.raid?.zone === zone ? s.raid : null;
+  g.drawImage(custom ?? ground(zone), ox, oy, MAP_W * z, MAP_H * z * TILT);
+  // Parois du tiroir : fond haut, bord avant bas.
+  const wall = 110 * z, bw = MAP_W * z, bd = MAP_H * z * TILT;
+  g.lineWidth = Math.max(2, 5 * z); g.strokeStyle = '#111'; g.fillStyle = '#6d4523';
+  for (const [rx, ry, rw, rh] of [[ox - wall / 2, oy - wall, bw + wall, wall], [ox - wall / 2, oy, wall / 2, bd], [ox + bw, oy, wall / 2, bd], [ox - wall / 2, oy + bd, bw + wall, wall * 0.5]]) {
+    g.fillRect(rx, ry, rw, rh); g.strokeRect(rx, ry, rw, rh);
+  }
 
-  if (raid) {
-    g.setLineDash([18, 14]); g.lineDashOffset = -clock * 40;
-    for (const [w, c] of [[12, '#111'], [6, '#ffe14d']] as const) {
-      g.lineWidth = w; g.strokeStyle = c; g.beginPath();
-      raid.path.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  const raids = s.raids.filter((r) => r.zone === zone);
+  // Tracés de marche, au sol.
+  for (const r of raids) {
+    const k = r.phase === 'action' ? 1 : r.dur ? r.t / r.dur : 1;
+    const points = [raidPos(r), ...r.path.filter((_, i) => i > 0 && pathLengthUntil(r, i) > k)];
+    if (r.phase === 'action') continue;
+    g.setLineDash([14, 10]); g.lineDashOffset = -clock * 36;
+    for (const [lw, color] of [[7, '#111'], [3.5, marchColor(r)]] as const) {
+      g.lineWidth = lw; g.strokeStyle = color; g.beginPath();
+      points.forEach(([x, y], i) => { const p = toScreen(cam, w, h, x, y); if (i) g.lineTo(...p); else g.moveTo(...p); });
       g.stroke();
     }
     g.setLineDash([]);
   }
+  if (scene.selected) {
+    const [x, y] = toScreen(cam, w, h, ...scene.selected);
+    const pulse = 1 + Math.sin(clock * 6) * 0.08;
+    g.lineWidth = 4; g.strokeStyle = '#ffe14d';
+    g.beginPath(); g.ellipse(x, y, 90 * z * pulse, 90 * z * TILT * pulse, 0, 0, 7); g.stroke();
+  }
 
-  icon(g, 'base', BASE_POS[0], BASE_POS[1], 150);
-  text(g, 'Ma Base', BASE_POS[0], BASE_POS[1] + 98, 28, '#ffe14d');
-
+  // Objets debout, du fond vers l'avant.
+  const far = z < 0.3;
+  const items: { y: number; draw: () => void }[] = OBSTACLES.map((o) => ({ y: o.y + o.h, draw: () => obstacle(g, o, cam, w, h) }));
+  items.push({ y: BASE_POS[1], draw: () => stand(g, 'base', ...toScreen(cam, w, h, ...BASE_POS), Math.max(56, 260 * z)) });
   for (const t of list) {
-    const [x, y] = t.pos;
-    const size = t.kind === 'boss' ? 170 : isFight(t.kind) ? 100 : 90;
-    const gone = t.wait > 0;
-    g.fillStyle = 'rgba(0,0,0,.25)';
-    g.beginPath(); g.ellipse(x, y + size * 0.42, size * 0.45, size * 0.13, 0, 0, 7); g.fill();
-    g.globalAlpha = gone || t.locked ? 0.35 : 1;
-    icon(g, spriteOfTarget(t), x, y + (gone ? 0 : Math.sin(clock * 3 + x) * 4), size);
-    g.globalAlpha = 1;
-    const top = y - size / 2 - 8;
-    if (gone) text(g, `⏳ ${t.wait} s`, x, top, 26, '#ccc');
+    if (t.hidden) continue;
+    items.push({
+      y: t.pos[1],
+      draw: () => {
+        const [x, y] = toScreen(cam, w, h, ...t.pos);
+        const size = Math.max(far ? 24 : 34, (t.kind === 'boss' ? 300 : isFight(t.kind) ? 170 : 140) * z);
+        g.globalAlpha = t.wait || t.locked ? 0.4 : 1;
+        stand(g, spriteOfTarget(t), x, y - (t.wait ? 0 : Math.abs(Math.sin(clock * 2 + x)) * 4 * z), size);
+        g.globalAlpha = 1;
+      },
+    });
+  }
+  for (const r of raids) {
+    const [wx, wy] = raidPos(r);
+    items.push({
+      y: wy + 1,
+      draw: () => {
+        const fighting = r.phase === 'action' && isFight(r.kind) && !r.result;
+        let [x, y] = toScreen(cam, w, h, wx, wy);
+        if (r.phase === 'action') { x -= 90 * z; y += 24 * z; }
+        const names = membersOf(r).slice(0, 5);
+        const size = Math.max(30, 120 * z);
+        // Anneau de couleur et bannière de l'escouade.
+        g.lineWidth = 3; g.strokeStyle = marchColor(r);
+        g.beginPath(); g.ellipse(x, y, size * 0.85, size * 0.32, 0, 0, 7); g.stroke();
+        names.slice().reverse().forEach((name, i, a) => {
+          const k = a.length - 1 - i;
+          const bob = r.phase === 'action' && !fighting ? 0 : Math.abs(Math.sin(clock * 8 + k)) * 6 * z;
+          stand(g, name, x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * size * 0.34, y + (k % 2) * size * 0.1 - bob, size * (k ? 0.8 : 1));
+        });
+        g.fillStyle = marchColor(r); g.strokeStyle = '#111'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(x, y - size * 1.35); g.lineTo(x + size * 0.4, y - size * 1.22); g.lineTo(x, y - size * 1.08); g.closePath(); g.fill(); g.stroke();
+        g.beginPath(); g.moveTo(x, y - size * 1.35); g.lineTo(x, y - size * 0.9); g.stroke();
+        if (r.phase === 'retour' && r.loot) label(g, '🎒', x + size * 0.5, y - size * 0.7, Math.max(16, 50 * z));
+        if (r.phase === 'action' && !isFight(r.kind)) label(g, '⛏️', x + size * 0.6 + Math.sin(clock * 10) * 4, y - size * 0.8, Math.max(18, 60 * z));
+      },
+    });
+  }
+  items.sort((a, b) => a.y - b.y).forEach((i) => i.draw());
+
+  // Brouillard par-dessus le monde, puis informations lisibles.
+  g.imageSmoothingEnabled = true;
+  g.drawImage(fogLayer(exploredOf(s, zone)), ox, oy, FOG_COLS * FOG_CELL * z, FOG_ROWS * FOG_CELL * z * TILT);
+
+  const [bx, by] = toScreen(cam, w, h, ...BASE_POS);
+  label(g, 'Ma Base', bx, by + 18, 14, '#ffe14d');
+  for (const t of list) {
+    const [x, y] = toScreen(cam, w, h, ...t.pos);
+    if (t.hidden) {
+      // Le Boss se devine dans la brume : un but à atteindre.
+      if (t.kind === 'boss') label(g, '❓', x, y, 26);
+      continue;
+    }
+    const size = Math.max(far ? 24 : 34, (t.kind === 'boss' ? 300 : isFight(t.kind) ? 170 : 140) * z);
+    const top = y - size * 0.95;
+    if (t.wait) label(g, `⏳${t.wait}`, x, top, 12, '#ccc');
     else if (isFight(t.kind)) {
       const need = levelPower(t.level);
-      text(g, `${t.locked ? '🔒 ' : ''}Niv. ${t.level} · ⚡${need}`, x, top, 28, power >= need ? '#8cff8c' : '#ff8a80');
-      if (t.kind === 'boss') text(g, t.locked ? 'Gardien de la sortie' : t.name, x, y + size / 2 + 30, 26, '#ffe14d');
-    } else text(g, t.name, x, y + size / 2 + 24, 22);
+      label(g, far ? `${t.level}` : `${t.locked ? '🔒 ' : ''}Niv.${t.level} ⚡${need}`, x, top, far ? 12 : 13, power >= need ? '#8cff8c' : '#ff8a80');
+      if (t.kind === 'boss' && !far) label(g, t.name, x, y + 16, 13, '#ffe14d');
+    } else if (z > 0.45) label(g, t.name, x, y + 14, 11);
   }
-
-  if (raid) {
-    const k = raid.phase === 'action' ? 1 : raid.dur ? raid.t / raid.dur : 1;
-    let [x, y] = pointAt(raid.path, k);
-    if (raid.phase === 'action') {
-      // Au contact : un peu en retrait de la cible, avec un nuage de bagarre.
-      [x, y] = pointAt(raid.path, 0.94);
-      if (isFight(raid.kind) && !raid.result) {
-        const [tx, ty] = raid.path[raid.path.length - 1];
-        text(g, '💥', tx + Math.sin(clock * 17) * 24, ty + Math.cos(clock * 13) * 24, 64);
-        text(g, '👁 Voir le combat', tx, ty + 96, 30, '#ffe14d');
-      } else if (!isFight(raid.kind)) text(g, '⛏️', x + Math.sin(clock * 10) * 12, y - 60, 46);
-    }
-    const members = [...raid.squad.team.map((p) => p.id as string)];
-    if (!members.length) members.push(...Object.entries(raid.squad.troops).filter(([, n]) => n > 0).map(([id]) => id));
-    members.slice(0, 5).reverse().forEach((name, i, a) => icon(g, name, x - (a.length - 1 - i) * 24, y - 8 + Math.sin(clock * 9 + i) * 5, 72));
-    if (raid.phase === 'retour' && raid.loot) text(g, '🎒', x + 34, y - 34, 40);
+  for (const r of raids) {
+    if (r.phase !== 'action' || !isFight(r.kind) || r.result) continue;
+    const [x, y] = toScreen(cam, w, h, ...pointAt(r.path, 1));
+    label(g, '💥', x - 40 * z + Math.sin(clock * 17) * 10, y - 60 * z + Math.cos(clock * 13) * 10, Math.max(24, 80 * z));
+    label(g, '👁 Voir', x, y + 34, 14, '#ffe14d');
+  }
+  const k = s.scout;
+  if (k && k.zone === zone) {
+    const f = k.dur ? k.t / k.dur : 1;
+    const [x, y] = toScreen(cam, w, h, k.from[0] + (k.to[0] - k.from[0]) * f, k.from[1] + (k.to[1] - k.from[1]) * f);
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x, y, 16, 6, 0, 0, 7); g.fill();
+    const dir = k.to[0] >= k.from[0] ? 1 : -1, lift = y - 50 - Math.sin(clock * 5) * 5;
+    g.fillStyle = '#fff'; g.strokeStyle = '#111'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(x + 24 * dir, lift); g.lineTo(x - 18 * dir, lift - 16); g.lineTo(x - 6 * dir, lift); g.lineTo(x - 18 * dir, lift + 12); g.closePath(); g.fill(); g.stroke();
   }
 }
+
+/** Fraction du trajet parcourue en arrivant au point `i`. */
+function pathLengthUntil(r: Raid, i: number) {
+  const d = r.path.slice(1).map((q, j) => Math.hypot(q[0] - r.path[j][0], q[1] - r.path[j][1]));
+  const total = d.reduce((a, b) => a + b, 0);
+  return total ? d.slice(0, i).reduce((a, b) => a + b, 0) / total : 1;
+}
+
+/** Mini-carte : sol, zones découvertes, cibles, escouades et cadre de la vue. */
+export function drawMinimap(g: CanvasRenderingContext2D, w: number, h: number, cam: Camera, view: [number, number], scene: Scene) {
+  const { state: s } = scene;
+  const k = w / MAP_W, ky = h / MAP_H;
+  g.drawImage(ground(s.zone), 0, 0, w, h);
+  g.drawImage(fogLayer(exploredOf(s, s.zone)), 0, 0, FOG_COLS * FOG_CELL * k, FOG_ROWS * FOG_CELL * ky);
+  const dot = (x: number, y: number, color: string, r: number) => {
+    g.fillStyle = color; g.strokeStyle = '#111'; g.lineWidth = 1;
+    g.beginPath(); g.arc(x * k, y * ky, r, 0, 7); g.fill(); g.stroke();
+  };
+  for (const t of scene.targets) {
+    if (!t.hidden) dot(...t.pos, t.kind === 'boss' ? '#b71c1c' : t.kind === 'patrouille' ? '#ef5350' : t.kind === 'vis' ? '#cfd8dc' : '#ffb300', t.kind === 'boss' ? 4 : 2.5);
+  }
+  dot(...BASE_POS, '#42a5f5', 4);
+  for (const r of s.raids.filter((x) => x.zone === s.zone)) dot(...raidPos(r), marchColor(r), 3);
+  g.strokeStyle = '#fff'; g.lineWidth = 1.5;
+  g.strokeRect((cam.x - view[0] / 2 / cam.zoom) * k, (cam.y - view[1] / 2 / (cam.zoom * TILT)) * ky, (view[0] / cam.zoom) * k, (view[1] / (cam.zoom * TILT)) * ky);
+}
+

@@ -3,8 +3,8 @@ import { BALANCE } from '../data/balance';
 import { CHAMPION_IDS, CHAMPIONS } from '../data/champions';
 import { TROOP_IDS, TROOPS } from '../data/troops';
 import { estimateLoot, isFight, levelPower, targets } from '../game/map/targets';
-import { squadSize } from '../game/raid';
-import { deployedTroops, squadPower } from '../game/team';
+import { availableSquad, blockedReason, busyChampions, freeTroops, squadSize } from '../game/raid';
+import { squadPower } from '../game/team';
 import type { ChampionId, Placement, Squad } from '../game/types';
 import { spriteOfTarget } from '../render/mapRenderer';
 import { spriteUrl } from '../render/sprites';
@@ -29,8 +29,8 @@ export function TargetDialog({ id, onClose }: { id: string; onClose: () => void 
   const fight = isFight(target.kind);
   const loot = estimateLoot(game, target);
   const need = levelPower(target.level);
-  const reason = target.locked ? `Battez d'abord les patrouilles jusqu'au niveau ${target.level - 1}.`
-    : target.wait ? `Réapparaît dans ${target.wait} s.` : game.raid ? 'Votre escouade est déjà en route.' : '';
+  const reason = blockedReason(game, target);
+  const busy = new Set(busyChampions(game)), free = freeTroops(game);
 
   const toggle = (c: ChampionId) => setSquad((q) => {
     const has = q!.team.some((p) => p.id === c);
@@ -55,7 +55,7 @@ export function TargetDialog({ id, onClose }: { id: string; onClose: () => void 
             Puissance de l'escouade : {fmt(squadPower(game, squad.team, squad.troops))}
           </div>
           <div className="grid grid-cols-3 gap-1">
-            {CHAMPION_IDS.filter((c) => game.champions[c]).map((c) => {
+            {CHAMPION_IDS.filter((c) => game.champions[c] && !busy.has(c)).map((c) => {
               const on = squad.team.some((p) => p.id === c);
               return (
                 <button key={c} onClick={() => toggle(c)} aria-pressed={on} className={`rounded-lg border-2 border-black p-0.5 text-center ${on ? 'bg-amber-300' : 'bg-white opacity-60'}`}>
@@ -65,10 +65,10 @@ export function TargetDialog({ id, onClose }: { id: string; onClose: () => void 
               );
             })}
           </div>
-          {TROOP_IDS.filter((t) => game.troops[t] > 0).map((t) => (
+          {TROOP_IDS.filter((t) => free[t] > 0).map((t) => (
             <label key={t} className="mt-1 block text-xs font-bold">
-              {TROOPS[t].name} : {Math.min(squad.troops[t], game.troops[t])} / {game.troops[t]}
-              <input type="range" min={0} max={game.troops[t]} value={Math.min(squad.troops[t], game.troops[t])} className="w-full accent-amber-600"
+              {TROOPS[t].name} : {Math.min(squad.troops[t], free[t])} / {free[t]} à la Base
+              <input type="range" min={0} max={free[t]} value={Math.min(squad.troops[t], free[t])} className="w-full accent-amber-600"
                 onChange={(e) => setSquad({ ...squad, troops: { ...squad.troops, [t]: Number(e.target.value) } })} />
             </label>
           ))}
@@ -78,7 +78,7 @@ export function TargetDialog({ id, onClose }: { id: string; onClose: () => void 
       <div className="flex gap-2">
         <button className="btn flex-1 !bg-white" onClick={onClose}>Fermer</button>
         {!squad ? (
-          <button className="btn flex-1" disabled={!!reason} onClick={() => setSquad({ team: game.team, troops: deployedTroops(game) })}>Lancer le raid</button>
+          <button className="btn flex-1" disabled={!!reason} onClick={() => setSquad(availableSquad(game))}>Lancer le raid</button>
         ) : (
           <button className="btn flex-1" disabled={!!reason || squadSize(squad) === 0} onClick={() => { launch(id, squad); onClose(); }}>En avant !</button>
         )}

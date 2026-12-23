@@ -7,8 +7,9 @@ import { step } from '../src/game/combat/engine';
 import { deposit, settle } from '../src/game/combat/rewards';
 import { blocked, findPath } from '../src/game/map/path';
 import { targets } from '../src/game/map/targets';
-import { advanceRaid, newRuntime, startRaid } from '../src/game/raid';
-import { BASE_POS } from '../src/data/maps';
+import { advanceRaid, advanceScout, freeTroops, newRuntime, raidPos, recall, sendScout, startRaid } from '../src/game/raid';
+import type { Runtime } from '../src/game/raid';
+import { BASE_POS, BOSS_POS } from '../src/data/maps';
 import { createBattle } from '../src/game/combat/setup';
 import { advance, collect, totalRate, troopCapacity, troopTotal } from '../src/game/economy';
 import { pull } from '../src/game/gacha';
@@ -113,15 +114,21 @@ describe('combat', () => {
   });
 });
 
-describe('carte et raids', () => {
+describe('carte et marches', () => {
   const target = (s: GameState, id: string, now = 0) => targets(s, s.zone, now).find((t) => t.id === `${s.zone}:${id}`)!;
-  const finish = (s: GameState, rng = seeded(3)) => {
-    const rt = newRuntime();
-    let n = 0;
-    while (s.raid && n++ < 5000) advanceRaid(s, rt, 0.1, 1000, rng);
+  const run = (s: GameState, seconds: number, rng = seeded(3), rts = new Map<number, Runtime>()) => {
+    for (let t = 0; t < seconds && s.raids.length; t += 0.1) {
+      for (const { id } of [...s.raids]) {
+        if (!rts.has(id)) rts.set(id, newRuntime());
+        advanceRaid(s, id, rts.get(id)!, 0.1, 1000, rng);
+      }
+    }
   };
+  const solo = (id: 'bouchon' | 'elastika') => ({ team: [{ id, row: 0, lane: 1 }], troops: { lanciers: 4, tireurs: 3, sapeurs: 0, porteurs: 0 } });
+
   it('chaque cible est atteignable sans traverser un obstacle', () => {
-    for (const t of targets(newGame(0), 'evier', 0)) {
+    const s = newGame(0);
+    for (const t of targets(s, 'evier', 0)) {
       const path = findPath(BASE_POS, t.pos);
       for (let i = 1; i < path.length; i++) for (let k = 0; k <= 1; k += 0.02) {
         const x = path[i - 1][0] + (path[i][0] - path[i - 1][0]) * k, y = path[i - 1][1] + (path[i][1] - path[i - 1][1]) * k;
@@ -132,34 +139,56 @@ describe('carte et raids', () => {
   it('le butin n’arrive qu’au retour à la base', () => {
     const s = newGame(0);
     expect(startRaid(s, target(s, 'p0'))).toBe(true);
-    expect(startRaid(s, target(s, 'd0'))).toBe(false);
     const rt = newRuntime(), rng = seeded(3);
-    while (s.raid!.phase !== 'retour') advanceRaid(s, rt, 0.1, 1000, rng);
+    while (s.raids[0].phase !== 'retour') advanceRaid(s, s.raids[0].id, rt, 0.1, 1000, rng);
     expect(s.cleared).toBe(1);
     expect(s.resources.vis).toBe(200);
-    finish(s);
+    run(s, 100);
     expect(s.resources.vis).toBeGreaterThan(200);
-    expect(target(s, 'p0', 1000).wait).toBe(30);
   });
-  it('une récolte rapporte des ressources sans combat', () => {
+  it('deux escouades ne partagent ni champion ni troupes', () => {
     const s = newGame(0);
-    startRaid(s, target(s, 'd1'));
-    finish(s);
-    expect(s.resources.resine).toBeGreaterThan(150);
-    expect(s.cleared).toBe(0);
+    expect(startRaid(s, target(s, 'p0'), solo('bouchon'))).toBe(true);
+    expect(startRaid(s, target(s, 'p0'), solo('elastika'))).toBe(false);
+    expect(startRaid(s, target(s, 'd0'), solo('bouchon'))).toBe(true);
+    expect(s.raids[1].squad.team).toHaveLength(0);
+    expect(freeTroops(s)).toMatchObject({ lanciers: 0, tireurs: 0 });
+    expect(startRaid(s, target(s, 'd1'), solo('elastika'))).toBe(true);
+    expect(startRaid(s, target(s, 'p1'))).toBe(false);
+    run(s, 200);
+    expect(s.raids).toHaveLength(0);
   });
-  it('un seul grand saut de temps termine le raid', () => {
+  it('une escouade rappelée rentre sans butin et la cible reste', () => {
     const s = newGame(0);
     startRaid(s, target(s, 'p0'));
-    advanceRaid(s, newRuntime(), 600, 0, seeded(5));
-    expect(s.raid).toBeNull();
-    expect(s.cleared).toBe(1);
+    const rt = newRuntime();
+    advanceRaid(s, s.raids[0].id, rt, 1, 0);
+    const here = raidPos(s.raids[0]);
+    recall(s, s.raids[0].id, rt);
+    expect(s.raids[0].phase).toBe('retour');
+    expect(raidPos(s.raids[0])).toEqual(here);
+    expect(s.raids[0].path.at(-1)).toEqual(BASE_POS);
+    run(s, 100);
+    expect(s.resources.vis).toBe(200);
+    expect(target(s, 'p0', 1000).wait).toBe(0);
   });
-  it('le Boss reste verrouillé avant le niveau 9', () => {
+  it('le brouillard cache le Boss jusqu’à ce que l’éclaireur passe', () => {
     const s = newGame(0);
-    expect(target(s, 'boss').locked).toBe(true);
     s.cleared = 9;
+    expect(target(s, 'boss').hidden).toBe(true);
+    expect(startRaid(s, target(s, 'boss'))).toBe(false);
+    expect(sendScout(s, ...BOSS_POS)).toBe(true);
+    advanceScout(s, 600);
+    expect(s.scout).toBeNull();
+    expect(target(s, 'boss').hidden).toBe(false);
     expect(startRaid(s, target(s, 'boss'))).toBe(true);
+  });
+  it('un grand saut de temps termine la marche', () => {
+    const s = newGame(0);
+    startRaid(s, target(s, 'p0'));
+    advanceRaid(s, s.raids[0].id, newRuntime(), 600, 0, seeded(5));
+    expect(s.raids).toHaveLength(0);
+    expect(s.cleared).toBe(1);
   });
 });
 

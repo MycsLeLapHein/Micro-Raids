@@ -3,6 +3,7 @@ import { BOSS_POS, DEPOSITS, PATROL_POS } from '../../data/maps';
 import { baseLoot, haulMult } from '../combat/rewards';
 import { deployedTroops } from '../team';
 import type { BiomeId, GameState, TargetKind } from '../types';
+import { isExplored } from './fog';
 import type { Point } from './path';
 
 export interface Target {
@@ -10,6 +11,10 @@ export interface Target {
   /** Secondes avant réapparition (0 = présent). */
   wait: number;
   locked: boolean;
+  /** Encore sous le brouillard. */
+  hidden: boolean;
+  /** Une escouade s'en occupe déjà. */
+  busy: boolean;
 }
 
 /** Puissance conseillée par niveau, calée sur des simulations de combat. */
@@ -25,10 +30,14 @@ export function targets(s: GameState, zone: BiomeId, now: number): Target[] {
   const clamp = (l: number) => Math.max(b.first, Math.min(b.last - 1, l));
   const next = clamp(s.cleared + 1);
   const wait = (id: string) => Math.max(0, Math.ceil(((s.respawn[id] ?? 0) - now) / 1000));
-  const make = (key: string, kind: TargetKind, level: number, pos: Point, name: string, locked = false): Target =>
-    ({ id: `${zone}:${key}`, kind, level, zone, pos, name, wait: wait(`${zone}:${key}`), locked });
+  const make = (key: string, kind: TargetKind, level: number, pos: Point, name: string, locked = false): Target => {
+    const id = `${zone}:${key}`;
+    return { id, kind, level, zone, pos, name, wait: wait(id), locked, hidden: !isExplored(s, zone, ...pos), busy: s.raids.some((r) => r.targetId === id && r.phase !== 'retour') };
+  };
+  // Trois patrouilles près de la Base (progression), trois plus loin (entraînement et exploration).
+  const levels = [next, next - 1, next - 3, next - 1, next - 2, next].map(clamp);
   return [
-    ...[next, clamp(next - 1), clamp(next - 3)].map((level, i) => make(`p${i}`, 'patrouille', level, PATROL_POS[i], `Patrouille : ${b.front.name}`)),
+    ...levels.map((level, i) => make(`p${i}`, 'patrouille', level, PATROL_POS[i], `Patrouille : ${b.front.name}`)),
     ...DEPOSITS.map((d, i) => make(`d${i}`, d.kind, next, d.pos, d.kind === 'vis' ? 'Copeaux de métal' : 'Gouttes de résine')),
     make('boss', 'boss', b.last, BOSS_POS, b.boss.name, s.cleared < b.last - 1),
   ];
