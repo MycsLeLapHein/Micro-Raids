@@ -36,8 +36,30 @@ export interface GameState {
   deploy: Record<TroopId, number>;
   champions: Partial<Record<ChampionId, OwnedChampion>>;
   team: Placement[];
-  hunt: { biome: BiomeId; level: number; autoAdvance: boolean };
+  /** Carte affichée. */
+  zone: BiomeId;
+  raid: Raid | null;
+  autoRaid: boolean;
+  lossStreak: number;
+  /** Instant (ms) à partir duquel une cible vaincue réapparaît. */
+  respawn: Record<string, number>;
   /** Plus haut niveau validé (0 = aucun). */
   cleared: number;
   pity: number;
+}
+
+export interface Squad { team: Placement[]; troops: Record<TroopId, number> }
+export interface Loot {
+  vis: number; resine: number; boulons: number; xp: number; cuivre: number; chitine: number;
+  lost: number; firstClear: boolean; item?: Item;
+}
+export type TargetKind = 'patrouille' | 'boss' | 'vis' | 'resine';
+export interface Raid {
+  targetId: string; kind: TargetKind; level: number; zone: BiomeId; squad: Squad;
+  path: [number, number][];
+  phase: 'aller' | 'action' | 'retour';
+  /** Secondes écoulées et durée de la phase. */
+  t: number; dur: number;
+  result: 'win' | 'lose' | null;
+  loot: Loot | null;
 }

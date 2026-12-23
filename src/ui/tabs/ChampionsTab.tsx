@@ -25,7 +25,7 @@ export function ChampionsTab() {
           <span>Escouade {game.team.length}/{BALANCE.maxTeam}</span>
           <span>Puissance {fmt(squadPower(game))}</span>
         </div>
-        <p className="mb-2 text-xs">Choisissez un Champion, puis touchez une case. Effet au prochain combat.</p>
+        <p className="mb-2 text-xs">Choisissez un Champion, puis touchez une case. Effet au prochain raid.</p>
         {/* Arrière à gauche, avant-garde à droite, comme à l'écran. */}
         <div className="grid grid-cols-3 gap-1.5">
           {['Arrière-garde', 'Milieu', 'Avant-garde'].map((label) => <div key={label} className="text-center text-xs font-bold">{label}</div>)}

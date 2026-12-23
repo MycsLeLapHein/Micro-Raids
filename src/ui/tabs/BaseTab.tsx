@@ -6,7 +6,6 @@ import { research, surcharge, upgradeBuilding } from '../../game/actions';
 import { collect, energyRate, foundryRate, pileMultiplier, totalRate, trainRate, troopCapacity, upgradeCost, upgradeCuivre } from '../../game/economy';
 import type { BuildingId, GameState } from '../../game/types';
 import { act, resetGame, useGame } from '../../store/useGame';
-import { restart } from '../../store/battle';
 import { fmt, RES } from '../format';
 import { Modal } from '../Modal';
 
@@ -82,7 +81,7 @@ export function BaseTab() {
           <p className="mb-3 text-sm">Toute la progression sera perdue.</p>
           <div className="flex gap-2">
             <button className="btn flex-1" onClick={() => setConfirm(false)}>Annuler</button>
-            <button className="btn flex-1 !bg-red-400" onClick={() => { resetGame(); restart(); setConfirm(false); }}>Effacer</button>
+            <button className="btn flex-1 !bg-red-400" onClick={() => { resetGame(); setConfirm(false); }}>Effacer</button>
           </div>
         </Modal>
       )}

@@ -6,6 +6,8 @@ for (const [path, url] of Object.entries(files).sort(([a]) => (a.endsWith('.png'
   spriteUrl[path.split('/').pop()!.replace(/\.(svg|png)$/, '')] = url;
 }
 
+export const hasSprite = (name: string) => name in spriteUrl;
+
 const cache = new Map<string, HTMLImageElement>();
 export function sprite(name: string): HTMLImageElement | null {
   let img = cache.get(name);

@@ -2,7 +2,7 @@ import { BIOMES } from '../data/biomes';
 import { survivors } from '../game/combat/engine';
 import type { Battle, CombatEvent, Unit } from '../game/combat/engine';
 import type { BiomeId } from '../game/types';
-import { sprite } from './sprites';
+import { hasSprite, sprite } from './sprites';
 
 export const VIEW_W = 480;
 export const VIEW_H = 330;
@@ -64,10 +64,11 @@ export class BattleRenderer {
     g.lineWidth = 3; g.strokeStyle = '#111';
     const shape = (fill: string, draw: () => void) => { g.beginPath(); draw(); g.fillStyle = fill; g.fill(); g.stroke(); };
     if (id === 'evier') {
-      shape('#b0bec5', () => g.rect(30, -5, 26, 70));
-      shape('#b0bec5', () => g.rect(30, 45, 90, 24));
-      shape('#90a4ae', () => g.rect(420, -5, 30, 95));
-      for (const [x, y] of [[126, 70], [135, 92], [435, 102]]) shape(col.deco, () => g.arc(x, y, 6, 0, 7));
+      // Parois du tiroir, règle et vis.
+      shape('#c8955a', () => g.rect(-5, 10, 490, 40));
+      shape('#cfd8dc', () => g.rect(40, 34, 170, 20));
+      for (let x = 50; x < 200; x += 14) { g.beginPath(); g.moveTo(x, 34); g.lineTo(x, 43); g.stroke(); }
+      for (const [x, y] of [[300, 40], [420, 28]]) { shape(col.deco, () => g.arc(x, y, 18, 0, 7)); g.beginPath(); g.moveTo(x - 10, y); g.lineTo(x + 10, y); g.stroke(); }
     } else if (id === 'grenier') {
       for (const [x, y, w, h] of [[10, 20, 80, 60], [40, -10, 50, 32], [390, 30, 90, 50], [300, 48, 60, 30]]) shape('#b98a55', () => g.rect(x, y, w, h));
       g.beginPath(); for (let k = 0; k <= 4; k++) { g.moveTo(480, 0); g.lineTo(390 + k * 18, 70 - k * 14); } g.strokeStyle = col.deco; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = '#111'; g.lineWidth = 3;
@@ -82,7 +83,9 @@ export class BattleRenderer {
 
   draw(g: CanvasRenderingContext2D, b: Battle, dt: number) {
     this.clock += dt;
-    g.drawImage(this.background(b.biome), 0, 0, VIEW_W, VIEW_H);
+    // Un fichier assets/sprites/fond-<zone>.png remplace le décor dessiné.
+    const custom = hasSprite(`fond-${b.biome}`) ? sprite(`fond-${b.biome}`) : null;
+    g.drawImage(custom ?? this.background(b.biome), 0, 0, VIEW_W, VIEW_H);
     const order = [...b.units].sort((a, c) => position(a).y - position(c).y);
     for (const u of order) this.unit(g, u);
 

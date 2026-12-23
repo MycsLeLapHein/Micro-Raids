@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balance';
-import { BIOMES, biomeOfLevel, MAX_LEVEL } from '../data/biomes';
+import { BIOMES, MAX_LEVEL } from '../data/biomes';
 import { researchCost } from '../data/gear';
 import { foundryRate, pileMultiplier, upgradeCost, upgradeCuivre } from './economy';
 import type { BiomeId, BuildingId, ChampionId, GameState, ResearchId, TroopId } from './types';
@@ -68,8 +68,6 @@ export const unlockedLevel = (s: GameState) =>
   Math.min(s.buildings.radar > 0 ? MAX_LEVEL : BIOMES.potager.last, s.cleared + 1);
 export const biomeUnlocked = (s: GameState, b: BiomeId) => unlockedLevel(s) >= BIOMES[b].first;
 
-export function selectLevel(s: GameState, level: number) {
-  const l = Math.max(1, Math.min(unlockedLevel(s), level));
-  s.hunt.level = l;
-  s.hunt.biome = biomeOfLevel(l);
+export function selectZone(s: GameState, zone: BiomeId) {
+  if (biomeUnlocked(s, zone)) s.zone = zone;
 }

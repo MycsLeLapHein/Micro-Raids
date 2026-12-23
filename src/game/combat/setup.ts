@@ -5,7 +5,7 @@ import { BALANCE } from '../../data/balance';
 import { TROOP_IDS, TROOPS } from '../../data/troops';
 import { synergies } from '../synergy';
 import { championStats, deployedTroops, researchMult } from '../team';
-import type { GameState } from '../types';
+import type { GameState, Squad } from '../types';
 import type { Battle, Unit } from './engine';
 
 const base = {
@@ -27,15 +27,17 @@ function enemy(def: EnemyDef, level: number, row: number, lane: number, id: stri
   };
 }
 
-export function createBattle(s: GameState, rng: () => number = Math.random): Battle {
-  const level = s.hunt.level;
+export const currentSquad = (s: GameState): Squad => ({ team: s.team, troops: deployedTroops(s) });
+
+export function createBattle(s: GameState, level: number, rng: () => number = Math.random, squad: Squad = currentSquad(s)): Battle {
   const biome = BIOMES[biomeOfLevel(level)];
-  const troops = deployedTroops(s);
-  const syn = synergies(s.team, troops);
+  // Une troupe ne part jamais en plus grand nombre que la réserve.
+  const troops = Object.fromEntries(TROOP_IDS.map((id) => [id, Math.min(squad.troops[id], s.troops[id])])) as Squad['troops'];
+  const syn = synergies(squad.team, troops);
   const bonus = (f: string) => 1 + (syn.find((x) => x.faction === f)?.bonus ?? 0);
   const units: Unit[] = [];
 
-  s.team.forEach((p, i) => {
+  squad.team.forEach((p, i) => {
     const d = CHAMPIONS[p.id], st = championStats(s, p.id), m = bonus(d.faction);
     const hp = Math.round(st.hp * m);
     units.push({

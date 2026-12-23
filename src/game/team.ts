@@ -28,12 +28,11 @@ export const championPower = (game: GameState, id: ChampionId) => {
 export const deployedTroops = (s: GameState) =>
   Object.fromEntries(TROOP_IDS.map((id) => [id, Math.min(s.troops[id], s.deploy[id])])) as Record<TroopId, number>;
 
-export function squadPower(s: GameState): number {
-  const troops = deployedTroops(s);
-  const syn = synergies(s.team, troops);
+export function squadPower(s: GameState, team = s.team, troops = deployedTroops(s)): number {
+  const syn = synergies(team, troops);
   const bonus = (f: string) => 1 + (syn.find((x) => x.faction === f)?.bonus ?? 0);
   let total = 0;
-  for (const p of s.team) total += championPower(s, p.id) * bonus(CHAMPIONS[p.id].faction);
+  for (const p of team) total += championPower(s, p.id) * bonus(CHAMPIONS[p.id].faction);
   for (const id of TROOP_IDS)
     total += troops[id] * ((TROOPS[id].hp * researchMult(s, 'blindage')) / 36 + (TROOPS[id].atk * researchMult(s, 'degats')) / 9) * bonus(TROOPS[id].faction ?? '');
   return Math.round(total);

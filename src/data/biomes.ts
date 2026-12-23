@@ -11,12 +11,12 @@ export interface BiomeDef {
 
 export const BIOMES: Record<BiomeId, BiomeDef> = {
   evier: {
-    id: 'evier', name: 'Le Sous-Évier Toxique', first: 1, last: 10, power: 500,
+    id: 'evier', name: "Le Tiroir d'Atelier", first: 1, last: 10, power: 500,
     front: { name: 'Cafard Gluant', sprite: 'cafard', hp: 320, atk: 36, def: 25, spd: 85 },
     back: { name: 'Moisissure', sprite: 'moisissure', hp: 220, atk: 40, def: 10, spd: 75, ranged: true },
     boss: { kind: 'scarabee', name: 'Scarabée Blindé', sprite: 'scarabee', hp: 5000, atk: 120, def: 80, spd: 75 },
     hpScale: 1.3, atkScale: 1.7, hpGrowth: 0.34, atkGrowth: 0.27,
-    colors: { top: '#1f6f78', bottom: '#8fd8c0', floor: '#5b7f6b', deco: '#a6e22e' },
+    colors: { top: '#7a4f2b', bottom: '#a8743f', floor: '#c99a62', deco: '#b0bec5' },
   },
   potager: {
     id: 'potager', name: 'La Jungle du Potager', first: 11, last: 25, power: 2500,

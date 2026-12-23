@@ -24,6 +24,8 @@ function tickState(game: GameState): AfkReport | null {
 }
 
 const first = load(Date.now());
+/** Heure de la dernière sauvegarde, pour faire aussi avancer un raid interrompu. */
+export const offlineSince = first.lastSaveTime;
 const firstReport = tickState(first);
 save(first);
 let snapshot: Snapshot = { game: first, afk: firstReport };

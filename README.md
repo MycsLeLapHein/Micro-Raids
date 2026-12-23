@@ -21,12 +21,18 @@ Chaque `push` sur `main` teste, construit et republie le jeu (`.github/workflows
 assets/sprites/     SVG remplaçables (même nom de fichier, .png accepté)
 src/data/           champions, troupes, bâtiments, biomes, équilibrage
 src/game/           logique pure : économie, AFK, gacha, synergies, sauvegarde
+src/game/map/       cibles et calcul de trajet
+src/game/raid.ts    aller, combat, retour, dépôt du butin
 src/game/combat/    moteur de combat auto, sans dépendance à l'écran
 src/render/         dessin Canvas 2D
-src/store/          état de partie et enchaînement des combats
-src/ui/             React : ressources, combat, 5 onglets, popup « Récolte AFK »
+src/store/          état de partie et raid en cours
+src/ui/             React : ressources, combat, carte, 5 onglets, popup « Récolte AFK »
 tests/              tests Vitest
 ```
+
+## Carte et raids
+
+Glissez la carte, touchez une patrouille, un gisement ou le Boss, composez l'escouade : elle part de la Base, contourne les obstacles, combat ou récolte, puis rapporte le butin. Une seule escouade à la fois. Le tiroir est la zone 1, le Potager et le Grenier ont leur propre carte.
 
 ## Règles du MVP
 
@@ -35,7 +41,7 @@ tests/              tests Vitest
 - Synergies : 2 unités d'une faction +10 % PV/ATK, 3 +20 %. Un type de troupe déployé compte pour 1 si un Champion de sa faction est présent.
 - Gains hors-ligne calculés depuis la dernière sauvegarde, plafonnés à 12 h.
 - Sauvegarde automatique dans `localStorage` (propre à chaque appareil et navigateur).
-- Après une défaite en progression automatique, l'escouade recule d'un niveau.
+- « Raids automatiques » : l'escouade enchaîne les cibles tant que le jeu est ouvert, et vise plus bas après deux défaites.
 
 Les réglages d'équilibrage sont dans `src/data/balance.ts` et `src/data/biomes.ts`.
 
