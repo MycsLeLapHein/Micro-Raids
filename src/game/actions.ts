@@ -1,0 +1,63 @@
+import { BALANCE } from '../data/balance';
+import { BIOMES, biomeOfLevel, MAX_LEVEL } from '../data/biomes';
+import { foundryRate, pileMultiplier, upgradeCost } from './economy';
+import type { BiomeId, BuildingId, ChampionId, GameState, TroopId } from './types';
+
+export function upgradeBuilding(s: GameState, id: BuildingId) {
+  const cost = upgradeCost(id, s.buildings[id]);
+  if (s.resources.vis < cost) return;
+  s.resources.vis -= cost;
+  s.buildings[id] += 1;
+}
+
+export function surcharge(s: GameState) {
+  if (s.resources.energie < BALANCE.surchargeCost) return;
+  s.resources.energie -= BALANCE.surchargeCost;
+  s.resources.vis += Math.floor(foundryRate(s.buildings.fonderie) * pileMultiplier(s) * BALANCE.surchargeMinutes);
+}
+
+export const levelCost = (level: number) => ({ xp: Math.round(60 * level ** 1.8), vis: Math.round(40 * level ** 1.6) });
+
+export function levelUp(s: GameState, id: ChampionId) {
+  const o = s.champions[id];
+  if (!o || o.level >= BALANCE.maxChampionLevel) return;
+  const c = levelCost(o.level);
+  if (s.xp < c.xp || s.resources.vis < c.vis) return;
+  s.xp -= c.xp;
+  s.resources.vis -= c.vis;
+  o.level += 1;
+}
+
+/** Place (ou déplace) un champion sur une case ; échange si la case est occupée. */
+export function placeChampion(s: GameState, id: ChampionId, row: number, lane: number) {
+  if (!s.champions[id]) return;
+  const current = s.team.find((p) => p.id === id);
+  const occupant = s.team.find((p) => p.row === row && p.lane === lane);
+  if (occupant?.id === id) return;
+  if (current) {
+    if (occupant) { occupant.row = current.row; occupant.lane = current.lane; }
+    current.row = row; current.lane = lane;
+  } else {
+    if (occupant) s.team = s.team.filter((p) => p !== occupant);
+    else if (s.team.length >= BALANCE.maxTeam) return;
+    s.team.push({ id, row, lane });
+  }
+}
+
+export function removeChampion(s: GameState, id: ChampionId) {
+  s.team = s.team.filter((p) => p.id !== id);
+}
+
+export function setDeploy(s: GameState, id: TroopId, n: number) {
+  s.deploy[id] = Math.max(0, Math.min(200, n));
+}
+
+/** Plus haut niveau jouable : le suivant du dernier validé. */
+export const unlockedLevel = (s: GameState) => Math.min(MAX_LEVEL, s.cleared + 1);
+export const biomeUnlocked = (s: GameState, b: BiomeId) => unlockedLevel(s) >= BIOMES[b].first;
+
+export function selectLevel(s: GameState, level: number) {
+  const l = Math.max(1, Math.min(unlockedLevel(s), level));
+  s.hunt.level = l;
+  s.hunt.biome = biomeOfLevel(l);
+}

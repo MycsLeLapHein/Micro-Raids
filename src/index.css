@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: #2b2118; color: #1a1a1a; font-family: ui-rounded, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+
+@utility panel { background: #fff8e7; border: 3px solid #111; border-radius: 14px; box-shadow: 3px 3px 0 #111; }
+@utility btn {
+  border: 3px solid #111; border-radius: 12px; box-shadow: 2px 2px 0 #111; font-weight: 800;
+  padding: 0.4rem 0.75rem; min-height: 2.75rem; background: #ffd23f; cursor: pointer;
+  &:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
+  &:disabled { background: #d6d3cb; color: #6b675f; cursor: not-allowed; }
+}
