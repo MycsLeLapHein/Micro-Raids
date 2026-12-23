@@ -1,4 +1,4 @@
-import { RAID } from '../../data/maps';
+import { BASE_POS, RAID } from '../../data/maps';
 import { isFight, levelPower, targets } from '../../game/map/targets';
 import { squadPower } from '../../game/team';
 import { spriteOfTarget } from '../../render/mapRenderer';
@@ -13,7 +13,11 @@ import { marchStatus } from '../MarchQueue';
 export function MapTab({ onPick }: { onPick: (targetId: string) => void }) {
   const { game } = useGame();
   const { speed } = useRaidHud();
-  const list = targets(game, game.zone, Date.now()).filter((t) => !t.hidden);
+  const near = (p: [number, number]) => Math.hypot(p[0] - BASE_POS[0], p[1] - BASE_POS[1]);
+  // Les cibles visibles, de la plus proche à la plus lointaine.
+  const list = targets(game, game.zone, Date.now())
+    .filter((t) => !t.hidden && !(t.wait && t.kind === 'patrouille'))
+    .sort((a, b) => near(a.pos) - near(b.pos));
   return (
     <div className="space-y-3">
       <div className="panel p-3">

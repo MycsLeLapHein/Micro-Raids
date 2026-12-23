@@ -1,6 +1,7 @@
 import { BALANCE } from '../data/balance';
 import { BIOMES, MAX_LEVEL } from '../data/biomes';
 import { researchCost } from '../data/gear';
+import { placeBuilt } from './house';
 import { foundryRate, pileMultiplier, upgradeCost, upgradeCuivre } from './economy';
 import type { BiomeId, BuildingId, ChampionId, GameState, ResearchId, TroopId } from './types';
 
@@ -11,6 +12,7 @@ export function upgradeBuilding(s: GameState, id: BuildingId) {
   s.resources.vis -= cost;
   s.resources.cuivre -= cuivre;
   s.buildings[id] += 1;
+  s.layout = placeBuilt(s.buildings, s.layout);
 }
 
 export function research(s: GameState, id: ResearchId) {

@@ -21,7 +21,10 @@ const fresh = () => {
 };
 const initial = fresh();
 
-export const exploredOf = (s: GameState, zone: BiomeId) => s.explored[zone] ?? initial;
+export const exploredOf = (s: GameState, zone: BiomeId) => {
+  const e = s.explored[zone];
+  return e?.length === initial.length ? e : initial;
+};
 
 export function isExplored(s: GameState, zone: BiomeId, x: number, y: number) {
   const c = Math.max(0, Math.min(FOG_COLS - 1, Math.floor(x / FOG_CELL)));

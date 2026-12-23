@@ -36,6 +36,8 @@ Grande carte en relief vue en biais, inspirée du genre stratégie mobile, avec 
 
 - Glisser pour se déplacer, pincer ou molette pour zoomer, mini-carte et recherche 🔍.
 - Jusqu'à 3 escouades en même temps, à suivre, regarder ou rappeler.
+- Carte de 9600 × 7200 ; une patrouille vaincue réapparaît à un endroit aléatoire.
+- Toucher la maison permet d’y entrer pour construire, améliorer et déplacer les bâtiments.
 - Brouillard : les marches et l'éclaireur (avion en papier) découvrent la carte.
 - Le tiroir est la zone 1, le Potager et le Grenier ont leur propre carte.
 

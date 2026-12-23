@@ -25,46 +25,44 @@ export const marchColor = (r: Raid) => MARCH_COLORS[r.id % MARCH_COLORS.length];
 const FLOORS: Record<BiomeId, [string, string, string]> = {
   evier: ['#c99a62', '#b8864f', '#8d6235'], potager: ['#7f9a45', '#6c8739', '#546b2a'], grenier: ['#a8875f', '#97764f', '#735737'],
 };
-const grounds = new Map<BiomeId, HTMLCanvasElement>();
-
+const tiles = new Map<BiomeId, HTMLCanvasElement>();
+const TILE = 1200;
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-/** Sol à plat, dessiné une fois par zone (en demi-résolution). */
-function ground(zone: BiomeId) {
-  let c = grounds.get(zone);
+/** Texture de sol répétée : nette à tous les zooms et peu gourmande en mémoire. */
+function tile(zone: BiomeId) {
+  let c = tiles.get(zone);
   if (c) return c;
   c = document.createElement('canvas');
-  c.width = MAP_W / 2; c.height = MAP_H / 2;
+  c.width = c.height = TILE;
   const g = c.getContext('2d')!;
-  g.scale(0.5, 0.5);
   const [base, grain, dark] = FLOORS[zone];
   const rng = seeded(zone.length * 977);
-  g.fillStyle = base; g.fillRect(0, 0, MAP_W, MAP_H);
-  // Relief du sol : grandes taches claires et sombres.
-  for (let i = 0; i < 90; i++) {
-    const x = rng() * MAP_W, y = rng() * MAP_H, r = 90 + rng() * 260;
+  g.fillStyle = base; g.fillRect(0, 0, TILE, TILE);
+  const inside = (r: number) => r + rng() * (TILE - 2 * r);
+  for (let i = 0; i < 16; i++) {
+    const r = 90 + rng() * 170, x = inside(r), y = inside(r);
     const spot = g.createRadialGradient(x, y, 0, x, y, r);
-    spot.addColorStop(0, i % 2 ? 'rgba(255,235,190,.22)' : 'rgba(60,30,10,.22)');
+    spot.addColorStop(0, i % 2 ? 'rgba(255,235,190,.2)' : 'rgba(60,30,10,.2)');
     spot.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = spot; g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   g.strokeStyle = grain; g.lineWidth = 7;
-  for (let y = 40; y < MAP_H; y += 90) {
+  for (let y = 50; y < TILE; y += 100) {
     g.beginPath(); g.moveTo(0, y);
-    g.bezierCurveTo(900, y - 40, 2100, y + 50, MAP_W, y - 10);
+    g.bezierCurveTo(400, y - 30, 800, y + 30, TILE, y);
     g.stroke();
   }
-  // Menus débris : copeaux, trombones, poussière.
-  for (let i = 0; i < 520; i++) {
-    const x = rng() * MAP_W, y = rng() * MAP_H, kind = rng();
-    g.save(); g.translate(x, y); g.rotate(rng() * 6.3);
+  for (let i = 0; i < 70; i++) {
+    const kind = rng();
+    g.save(); g.translate(inside(45), inside(45)); g.rotate(rng() * 6.3);
     g.lineCap = 'round';
     if (kind < 0.5) { g.fillStyle = dark; g.beginPath(); g.ellipse(0, 0, 4 + rng() * 10, 3 + rng() * 5, 0, 0, 7); g.fill(); }
     else if (kind < 0.85) { g.strokeStyle = '#f0d9a8'; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 12 + rng() * 12, 0, 3.6); g.stroke(); }
     else { g.strokeStyle = '#90a4ae'; g.lineWidth = 5; g.beginPath(); g.roundRect(-30, -10, 60, 20, 10); g.moveTo(-18, -3); g.lineTo(22, -3); g.stroke(); }
     g.restore();
   }
-  grounds.set(zone, c);
+  tiles.set(zone, c);
   return c;
 }
 
@@ -159,7 +157,14 @@ export function drawMap(g: CanvasRenderingContext2D, w: number, h: number, cam: 
   g.fillStyle = '#1b140e'; g.fillRect(0, 0, w, h);
   const [ox, oy] = toScreen(cam, w, h, 0, 0);
   const custom = hasSprite(`carte-${zone}`) ? sprite(`carte-${zone}`) : null;
-  g.drawImage(custom ?? ground(zone), ox, oy, MAP_W * z, MAP_H * z * TILT);
+  if (custom) g.drawImage(custom, ox, oy, MAP_W * z, MAP_H * z * TILT);
+  else {
+    const pattern = g.createPattern(tile(zone), 'repeat')!;
+    pattern.setTransform(new DOMMatrix([z, 0, 0, z * TILT, ox, oy]));
+    g.fillStyle = pattern;
+    const left = Math.max(0, ox), up = Math.max(0, oy);
+    g.fillRect(left, up, Math.max(0, Math.min(w, ox + MAP_W * z) - left), Math.max(0, Math.min(h, oy + MAP_H * z * TILT) - up));
+  }
   // Parois du tiroir : fond haut, bord avant bas.
   const wall = 110 * z, bw = MAP_W * z, bd = MAP_H * z * TILT;
   g.lineWidth = Math.max(2, 5 * z); g.strokeStyle = '#111'; g.fillStyle = '#6d4523';
@@ -190,10 +195,16 @@ export function drawMap(g: CanvasRenderingContext2D, w: number, h: number, cam: 
 
   // Objets debout, du fond vers l'avant.
   const far = z < 0.3;
-  const items: { y: number; draw: () => void }[] = OBSTACLES.map((o) => ({ y: o.y + o.h, draw: () => obstacle(g, o, cam, w, h) }));
+  // Seuls les éléments proches de l'écran sont dessinés.
+  const seen = (x: number, y: number, m = 420) => {
+    const [sx, sy] = toScreen(cam, w, h, x, y);
+    return sx > -m * z - 60 && sx < w + m * z + 60 && sy > -m * z - 60 && sy < h + m * z + 60;
+  };
+  const items: { y: number; draw: () => void }[] = OBSTACLES.filter((o) => seen(o.x + o.w / 2, o.y + o.h / 2, o.w + o.h))
+    .map((o) => ({ y: o.y + o.h, draw: () => obstacle(g, o, cam, w, h) }));
   items.push({ y: BASE_POS[1], draw: () => stand(g, 'base', ...toScreen(cam, w, h, ...BASE_POS), Math.max(56, 260 * z)) });
   for (const t of list) {
-    if (t.hidden) continue;
+    if (t.hidden || (t.wait && t.kind === 'patrouille') || !seen(...t.pos)) continue;
     items.push({
       y: t.pos[1],
       draw: () => {
@@ -238,7 +249,7 @@ export function drawMap(g: CanvasRenderingContext2D, w: number, h: number, cam: 
   g.drawImage(fogLayer(exploredOf(s, zone)), ox, oy, FOG_COLS * FOG_CELL * z, FOG_ROWS * FOG_CELL * z * TILT);
 
   const [bx, by] = toScreen(cam, w, h, ...BASE_POS);
-  label(g, 'Ma Base', bx, by + 18, 14, '#ffe14d');
+  label(g, '🏠 Entrer', bx, by + 18, 14, '#ffe14d');
   for (const t of list) {
     const [x, y] = toScreen(cam, w, h, ...t.pos);
     if (t.hidden) {
@@ -246,6 +257,7 @@ export function drawMap(g: CanvasRenderingContext2D, w: number, h: number, cam: 
       if (t.kind === 'boss') label(g, '❓', x, y, 26);
       continue;
     }
+    if ((t.wait && t.kind === 'patrouille') || !seen(...t.pos)) continue;
     const size = Math.max(far ? 24 : 34, (t.kind === 'boss' ? 300 : isFight(t.kind) ? 170 : 140) * z);
     const top = y - size * 0.95;
     if (t.wait) label(g, `⏳${t.wait}`, x, top, 12, '#ccc');
@@ -283,14 +295,16 @@ function pathLengthUntil(r: Raid, i: number) {
 export function drawMinimap(g: CanvasRenderingContext2D, w: number, h: number, cam: Camera, view: [number, number], scene: Scene) {
   const { state: s } = scene;
   const k = w / MAP_W, ky = h / MAP_H;
-  g.drawImage(ground(s.zone), 0, 0, w, h);
+  g.fillStyle = FLOORS[s.zone][0]; g.fillRect(0, 0, w, h);
+  g.fillStyle = FLOORS[s.zone][2];
+  for (const o of OBSTACLES) g.fillRect(o.x * k, o.y * ky, o.w * k, o.h * ky);
   g.drawImage(fogLayer(exploredOf(s, s.zone)), 0, 0, FOG_COLS * FOG_CELL * k, FOG_ROWS * FOG_CELL * ky);
   const dot = (x: number, y: number, color: string, r: number) => {
     g.fillStyle = color; g.strokeStyle = '#111'; g.lineWidth = 1;
     g.beginPath(); g.arc(x * k, y * ky, r, 0, 7); g.fill(); g.stroke();
   };
   for (const t of scene.targets) {
-    if (!t.hidden) dot(...t.pos, t.kind === 'boss' ? '#b71c1c' : t.kind === 'patrouille' ? '#ef5350' : t.kind === 'vis' ? '#cfd8dc' : '#ffb300', t.kind === 'boss' ? 4 : 2.5);
+    if (!t.hidden && !(t.wait && t.kind === 'patrouille')) dot(...t.pos, t.kind === 'boss' ? '#b71c1c' : t.kind === 'patrouille' ? '#ef5350' : t.kind === 'vis' ? '#cfd8dc' : '#ffb300', t.kind === 'boss' ? 4 : 2.5);
   }
   dot(...BASE_POS, '#42a5f5', 4);
   for (const r of s.raids.filter((x) => x.zone === s.zone)) dot(...raidPos(r), marchColor(r), 3);

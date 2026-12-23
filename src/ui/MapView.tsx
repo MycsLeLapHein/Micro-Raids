@@ -14,13 +14,13 @@ import { camera, focusOn } from './camera';
 import { fmt, RES } from './format';
 import { MarchQueue } from './MarchQueue';
 
-const MIN_ZOOM = 0.18, MAX_ZOOM = 1.3;
+const MIN_ZOOM = 0.07, MAX_ZOOM = 1.3;
 const SEARCH: { kind: TargetKind; label: string }[] = [
   { kind: 'patrouille', label: '🪳 Patrouille' }, { kind: 'vis', label: `${RES.vis} Métal` },
   { kind: 'resine', label: `${RES.resine} Résine` }, { kind: 'boss', label: '👑 Boss' },
 ];
 
-export function MapView({ onPick }: { onPick: (targetId: string) => void }) {
+export function MapView({ onPick, onEnter }: { onPick: (targetId: string) => void; onEnter: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const mini = useRef<HTMLCanvasElement>(null);
   const { game } = useGame();
@@ -58,7 +58,7 @@ export function MapView({ onPick }: { onPick: (targetId: string) => void }) {
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
         canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
       }
-      if (!camera.zoom) camera.zoom = w > 700 ? 0.55 : 0.36;
+      if (!camera.zoom) camera.zoom = w > 700 ? 0.45 : 0.28;
       const s = getGame();
       const followed = s.raids.find((r) => r.id === camera.follow);
       if (followed) [camera.x, camera.y] = raidPos(followed);
@@ -115,8 +115,10 @@ export function MapView({ onPick }: { onPick: (targetId: string) => void }) {
         const [x, y] = toScreen(camera, w, h, ...raidPos(r));
         if (Math.hypot(sx - x, sy - y) < 56) { watch(r.id); return; }
       }
+      const [bx, by] = toScreen(camera, w, h, ...BASE_POS);
+      if (Math.hypot(sx - bx, sy - (by - 90 * camera.zoom)) < Math.max(34, 170 * camera.zoom)) { onEnter(); return; }
       const hit = targets(s, s.zone, Date.now()).find((t) => {
-        if (t.hidden) return false;
+        if (t.hidden || (t.wait && t.kind === 'patrouille')) return false;
         const [x, y] = toScreen(camera, w, h, ...t.pos);
         return Math.hypot(sx - x, sy - (y - 40 * camera.zoom)) < Math.max(28, (t.kind === 'boss' ? 150 : 90) * camera.zoom);
       });
@@ -144,7 +146,7 @@ export function MapView({ onPick }: { onPick: (targetId: string) => void }) {
       canvas.removeEventListener('pointercancel', cancel);
       canvas.removeEventListener('wheel', wheel);
     };
-  }, [onPick]);
+  }, [onPick, onEnter]);
 
   const jump = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();

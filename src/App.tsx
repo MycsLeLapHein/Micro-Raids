@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useRaidHud } from './store/raid';
 import { AfkPopup } from './ui/AfkPopup';
 import { CombatView } from './ui/CombatView';
+import { HouseView } from './ui/HouseView';
 import { MapView } from './ui/MapView';
 import { ResourceBar } from './ui/ResourceBar';
 import { TargetDialog } from './ui/TargetDialog';
@@ -28,6 +29,8 @@ export function App() {
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('carte');
   const [picked, setPicked] = useState<string | null>(null);
   const pick = useCallback((id: string) => setPicked(id), []);
+  const [inside, setInside] = useState(false);
+  const enter = useCallback(() => setInside(true), []);
   const wide = useWide();
   const { watching } = useRaidHud();
   const { game } = useGame();
@@ -39,14 +42,16 @@ export function App() {
     <div className="mx-auto flex h-dvh max-w-[1800px] flex-col">
       <ResourceBar />
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className={`shrink-0 border-b-4 border-black lg:h-auto lg:flex-1 lg:border-r-4 lg:border-b-0 ${tab === 'carte' ? 'h-[62%]' : 'h-[45%]'}`}>
-          {!wide && watched ? <CombatView raidId={watched.id} closable /> : <MapView onPick={pick} />}
+        <div className={`shrink-0 border-b-4 border-black lg:h-auto lg:flex-1 lg:border-r-4 lg:border-b-0 ${tab === 'carte' || inside ? 'h-[62%]' : 'h-[45%]'}`}>
+          {!wide && watched ? <CombatView raidId={watched.id} closable />
+            : inside ? <HouseView onExit={() => setInside(false)} />
+            : <MapView onPick={pick} onEnter={enter} />}
         </div>
         <div className="flex min-h-0 flex-1 flex-col lg:w-[440px] lg:flex-none">
           {wide && fighting && <div className="h-[42%] shrink-0 border-b-4 border-black"><CombatView raidId={fighting.id} closable={false} /></div>}
           <main className="min-h-0 flex-1 overflow-y-auto bg-[#6d5a44] p-3">
             {tab === 'carte' && <MapTab onPick={pick} />}
-            {tab === 'base' && <BaseTab />}
+            {tab === 'base' && <><button className="btn mb-3 w-full" onClick={enter}>🏠 Entrer dans la maison</button><BaseTab /></>}
             {tab === 'troupes' && <TroopsTab />}
             {tab === 'champions' && <ChampionsTab />}
             {tab === 'gacha' && <GachaTab />}

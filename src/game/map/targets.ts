@@ -1,5 +1,6 @@
 import { BIOMES } from '../../data/biomes';
-import { BOSS_POS, DEPOSITS, PATROL_POS } from '../../data/maps';
+import { BOSS_POS, DEPOSITS } from '../../data/maps';
+import { patrolSpots } from './spawn';
 import { baseLoot, haulMult } from '../combat/rewards';
 import { deployedTroops } from '../team';
 import type { BiomeId, GameState, TargetKind } from '../types';
@@ -34,10 +35,11 @@ export function targets(s: GameState, zone: BiomeId, now: number): Target[] {
     const id = `${zone}:${key}`;
     return { id, kind, level, zone, pos, name, wait: wait(id), locked, hidden: !isExplored(s, zone, ...pos), busy: s.raids.some((r) => r.targetId === id && r.phase !== 'retour') };
   };
-  // Trois patrouilles près de la Base (progression), trois plus loin (entraînement et exploration).
-  const levels = [next, next - 1, next - 3, next - 1, next - 2, next].map(clamp);
+  // Écart au niveau suivant, pour que la progression et l'entraînement restent possibles.
+  const offsets = [0, 1, 3, 0, 2, 1, 2, 0, 3, 1, 0, 2, 1, 3, 0, 2];
+  const spots = patrolSpots(s, zone);
   return [
-    ...levels.map((level, i) => make(`p${i}`, 'patrouille', level, PATROL_POS[i], `Patrouille : ${b.front.name}`)),
+    ...spots.map((pos, i) => make(`p${i}`, 'patrouille', clamp(next - offsets[i % offsets.length]), pos, `Patrouille : ${b.front.name}`)),
     ...DEPOSITS.map((d, i) => make(`d${i}`, d.kind, next, d.pos, d.kind === 'vis' ? 'Copeaux de métal' : 'Gouttes de résine')),
     make('boss', 'boss', b.last, BOSS_POS, b.boss.name, s.cleared < b.last - 1),
   ];

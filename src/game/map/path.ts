@@ -2,15 +2,15 @@
 import { MAP_H, MAP_W, OBSTACLES } from '../../data/maps';
 
 export type Point = [number, number];
-const CELL = 80;
-const MARGIN = 36;
+const CELL = 120;
+const MARGIN = 44;
 const COLS = Math.ceil(MAP_W / CELL), ROWS = Math.ceil(MAP_H / CELL);
 
 export const blocked = (x: number, y: number) =>
   OBSTACLES.some((o) => x > o.x - MARGIN && x < o.x + o.w + MARGIN && y > o.y - MARGIN && y < o.y + o.h + MARGIN);
 
 function clear(a: Point, b: Point) {
-  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6);
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 3);
   for (let i = 1; i < n; i++) {
     if (blocked(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) return false;
   }
@@ -20,26 +20,64 @@ function clear(a: Point, b: Point) {
 const center = (c: number): Point => [(c % COLS) * CELL + CELL / 2, Math.floor(c / COLS) * CELL + CELL / 2];
 const cellOf = (p: Point) => Math.floor(p[1] / CELL) * COLS + Math.floor(p[0] / CELL);
 
+/** Passages libres entre cases voisines, calculés à la demande puis gardés. */
+const edges = new Map<number, boolean>();
+function open(a: number, b: number) {
+  const key = a * COLS * ROWS + b;
+  let v = edges.get(key);
+  if (v === undefined) edges.set(key, (v = !blocked(...center(b)) && clear(center(a), center(b))));
+  return v;
+}
+
+/** Tas binaire (priorité, case). */
+function push(h: [number, number][], item: [number, number]) {
+  let i = h.push(item) - 1;
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (h[up][0] <= item[0]) break;
+    h[i] = h[up]; i = up;
+  }
+  h[i] = item;
+}
+function pop(h: [number, number][]) {
+  const top = h[0], tail = h.pop()!;
+  if (h.length) {
+    let i = 0;
+    for (;;) {
+      let c = 2 * i + 1;
+      if (c >= h.length) break;
+      if (c + 1 < h.length && h[c + 1][0] < h[c][0]) c++;
+      if (h[c][0] >= tail[0]) break;
+      h[i] = h[c]; i = c;
+    }
+    h[i] = tail;
+  }
+  return top;
+}
+
 export function findPath(from: Point, to: Point): Point[] {
   if (clear(from, to)) return [from, to];
   const start = cellOf(from), goal = cellOf(to);
-  const cost = new Map([[start, 0]]), prev = new Map<number, number>();
-  const open = new Set([start]);
-  const h = (c: number) => Math.hypot(center(c)[0] - to[0], center(c)[1] - to[1]);
-  while (open.size) {
-    let cur = -1, best = Infinity;
-    for (const c of open) if (cost.get(c)! + h(c) < best) { best = cost.get(c)! + h(c); cur = c; }
+  const cost = new Map([[start, 0]]), prev = new Map<number, number>(), done = new Set<number>();
+  const heap: [number, number][] = [[0, start]];
+  while (heap.length) {
+    const cur = pop(heap)[1];
     if (cur === goal) break;
-    open.delete(cur);
+    if (done.has(cur)) continue;
+    done.add(cur);
     const cx = cur % COLS, cy = Math.floor(cur / COLS);
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
       const x = cx + dx, y = cy + dy;
       if ((!dx && !dy) || x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
       const n = y * COLS + x;
-      const a = cur === start ? from : center(cur), b = n === goal ? to : center(n);
-      if ((n !== goal && blocked(...b)) || !clear(a, b)) continue;
+      // Les extrémités ne sont pas au centre de leur case : vérifiées à part.
+      const ok = cur === start ? clear(from, n === goal ? to : center(n)) : n === goal ? clear(center(cur), to) : open(cur, n);
+      if (!ok) continue;
       const g = cost.get(cur)! + Math.hypot(dx, dy) * CELL;
-      if (g < (cost.get(n) ?? Infinity)) { cost.set(n, g); prev.set(n, cur); open.add(n); }
+      if (g < (cost.get(n) ?? Infinity)) {
+        cost.set(n, g); prev.set(n, cur);
+        push(heap, [g + Math.hypot(center(n)[0] - to[0], center(n)[1] - to[1]), n]);
+      }
     }
   }
   if (!prev.has(goal)) return [from, to];

@@ -9,6 +9,8 @@ import { blocked, findPath } from '../src/game/map/path';
 import { targets } from '../src/game/map/targets';
 import { advanceRaid, advanceScout, freeTroops, newRuntime, raidPos, recall, sendScout, startRaid } from '../src/game/raid';
 import type { Runtime } from '../src/game/raid';
+import { relocate } from '../src/game/map/spawn';
+import { buildAt, moveBuilding } from '../src/game/house';
 import { BASE_POS, BOSS_POS } from '../src/data/maps';
 import { createBattle } from '../src/game/combat/setup';
 import { advance, collect, totalRate, troopCapacity, troopTotal } from '../src/game/economy';
@@ -143,8 +145,9 @@ describe('carte et marches', () => {
     while (s.raids[0].phase !== 'retour') advanceRaid(s, s.raids[0].id, rt, 0.1, 1000, rng);
     expect(s.cleared).toBe(1);
     expect(s.resources.vis).toBe(200);
-    run(s, 100);
+    run(s, 400);
     expect(s.resources.vis).toBeGreaterThan(200);
+    expect(target(s, 'p0', 1000).pos).not.toEqual(target(newGame(0), 'p0').pos);
   });
   it('deux escouades ne partagent ni champion ni troupes', () => {
     const s = newGame(0);
@@ -155,7 +158,7 @@ describe('carte et marches', () => {
     expect(freeTroops(s)).toMatchObject({ lanciers: 0, tireurs: 0 });
     expect(startRaid(s, target(s, 'd1'), solo('elastika'))).toBe(true);
     expect(startRaid(s, target(s, 'p1'))).toBe(false);
-    run(s, 200);
+    run(s, 400);
     expect(s.raids).toHaveLength(0);
   });
   it('une escouade rappelée rentre sans butin et la cible reste', () => {
@@ -168,7 +171,7 @@ describe('carte et marches', () => {
     expect(s.raids[0].phase).toBe('retour');
     expect(raidPos(s.raids[0])).toEqual(here);
     expect(s.raids[0].path.at(-1)).toEqual(BASE_POS);
-    run(s, 100);
+    run(s, 400);
     expect(s.resources.vis).toBe(200);
     expect(target(s, 'p0', 1000).wait).toBe(0);
   });
@@ -189,6 +192,37 @@ describe('carte et marches', () => {
     advanceRaid(s, s.raids[0].id, newRuntime(), 600, 0, seeded(5));
     expect(s.raids).toHaveLength(0);
     expect(s.cleared).toBe(1);
+  });
+});
+
+describe('carte agrandie et maison', () => {
+  it('les patrouilles réapparaissent à des endroits libres et atteignables', () => {
+    const s = newGame(0), rng = seeded(11);
+    for (let i = 0; i < 120; i++) relocate(s, `evier:p${i % 16}`, rng);
+    for (const [i, pos] of s.spots.evier!.entries()) {
+      expect(blocked(...pos)).toBe(false);
+      if (i < 5) expect(Math.hypot(pos[0] - BASE_POS[0], pos[1] - BASE_POS[1])).toBeLessThan(1800);
+      const path = findPath(BASE_POS, pos);
+      for (let j = 1; j < path.length; j++) for (let k = 0.02; k < 1; k += 0.02) {
+        expect(blocked(path[j - 1][0] + (path[j][0] - path[j - 1][0]) * k, path[j - 1][1] + (path[j][1] - path[j - 1][1]) * k)).toBe(false);
+      }
+    }
+  });
+  it('construit sur la case choisie et échange deux bâtiments', () => {
+    const s = newGame(0);
+    s.resources.vis = 1000;
+    expect(buildAt(s, 'pile', 5)).toBe(false);
+    expect(buildAt(s, 'pile', 15)).toBe(true);
+    expect(s.layout.pile).toBe(15);
+    moveBuilding(s, 'pile', 5);
+    expect(s.layout).toMatchObject({ pile: 5, fonderie: 15 });
+  });
+  it('replace les bâtiments d’une ancienne sauvegarde et rappelle les marches', () => {
+    const old = { ...newGame(0), mapVersion: undefined, layout: undefined, raids: [{ id: 1 }], buildings: { fonderie: 3, caserne: 2, pile: 1, labo: 1, radar: 0 } };
+    const s = load(9, { getItem: () => JSON.stringify(old), setItem: () => {}, removeItem: () => {} });
+    expect(s.raids).toEqual([]);
+    expect(Object.keys(s.layout)).toHaveLength(4);
+    expect(new Set(Object.values(s.layout)).size).toBe(4);
   });
 });
 

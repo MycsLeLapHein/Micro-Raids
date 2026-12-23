@@ -9,6 +9,7 @@ import { deposit, settle } from './combat/rewards';
 import { createBattle } from './combat/setup';
 import { reveal } from './map/fog';
 import { findPath, pathLength, pointAt } from './map/path';
+import { relocate } from './map/spawn';
 import type { Point } from './map/path';
 import { harvestYield, isFight, levelPower, targets } from './map/targets';
 import type { Target } from './map/targets';
@@ -120,7 +121,11 @@ export function advanceRaid(s: GameState, id: number, rt: Runtime, dt: number, n
       rt.acc = 0;
       r.result = rt.battle.result;
       r.loot = settle(s, rt.battle, rng);
-      if (r.result === 'win') { s.respawn[r.targetId] = now + RAID.respawn[r.kind] * 1000; s.lossStreak = 0; }
+      if (r.result === 'win') {
+        s.respawn[r.targetId] = now + RAID.respawn[r.kind] * 1000;
+        s.lossStreak = 0;
+        relocate(s, r.targetId, rng);
+      }
       else s.lossStreak += 1;
       r.t = 0;
       r.dur = AFTERMATH;
@@ -183,7 +188,8 @@ export function autoTarget(s: GameState, now: number): Target | null {
   const power = squadPower(s);
   const boss = all.find((t) => t.kind === 'boss' && t.level > s.cleared);
   if (boss && s.lossStreak < 2 && power >= levelPower(boss.level)) return boss;
-  const patrols = all.filter((t) => t.kind === 'patrouille').sort((a, b) => b.level - a.level);
+  const near = (t: Target) => Math.hypot(t.pos[0] - BASE_POS[0], t.pos[1] - BASE_POS[1]);
+  const patrols = all.filter((t) => t.kind === 'patrouille').sort((a, b) => b.level - a.level || near(a) - near(b));
   // Après deux défaites, on vise plus bas.
   const fit = patrols.find((t) => s.lossStreak < 2 || t.level <= Math.max(1, s.cleared));
   const troopsLow = s.resources.resine < BALANCE.surchargeCost;

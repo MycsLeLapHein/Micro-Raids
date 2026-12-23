@@ -1,3 +1,4 @@
+import { placeBuilt } from './house';
 import type { GameState } from './types';
 
 export const SAVE_KEY = 'micro-raids-save-v1';
@@ -24,6 +25,9 @@ export function newGame(now: number): GameState {
     nextRaid: 1,
     explored: {},
     scout: null,
+    spots: {},
+    layout: { fonderie: 5, caserne: 6 },
+    mapVersion: 2,
     autoRaid: false,
     lossStreak: 0,
     respawn: {},
@@ -51,6 +55,9 @@ function migrate(data: GameState & { lancerShare?: number; hunt?: { biome: GameS
   }
   if (!data.zone && data.hunt) out.zone = data.hunt.biome;
   delete (out as { raid?: unknown }).raid;
+  // Carte agrandie : les marches en cours rentrent (les troupes sont restées dans la réserve).
+  if (data.mapVersion !== 2) Object.assign(out, { raids: [], scout: null, explored: {}, spots: {}, mapVersion: 2 });
+  out.layout = placeBuilt(out.buildings, data.layout ?? {});
   return out;
 }
 

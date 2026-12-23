@@ -43,6 +43,11 @@ export interface GameState {
   /** Cases découvertes par zone : une chaîne de '0' et '1'. */
   explored: Partial<Record<BiomeId, string>>;
   scout: Scout | null;
+  /** Positions des patrouilles par zone, une fois déplacées. */
+  spots: Partial<Record<BiomeId, [number, number][]>>;
+  /** Case de chaque bâtiment posé dans la maison. */
+  layout: Partial<Record<BuildingId, number>>;
+  mapVersion: number;
   autoRaid: boolean;
   lossStreak: number;
   /** Instant (ms) à partir duquel une cible vaincue réapparaît. */
