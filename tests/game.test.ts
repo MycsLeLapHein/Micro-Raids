@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/data/balance';
-import { placeChampion, upgradeBuilding } from '../src/game/actions';
+import { placeChampion, research, selectLevel, upgradeBuilding } from '../src/game/actions';
+import { equip, forge, salvage } from '../src/game/gear';
+import { championStats } from '../src/game/team';
 import { step } from '../src/game/combat/engine';
 import { settle } from '../src/game/combat/rewards';
 import { createBattle } from '../src/game/combat/setup';
@@ -77,7 +79,7 @@ describe('base, gacha, sauvegarde', () => {
     expect(s.team).toHaveLength(5);
   });
   it('synergies : Méca à 3 avec les Tireurs', () => {
-    const syn = synergies([{ id: 'elastika', row: 2, lane: 0 }, { id: 'trombo', row: 2, lane: 1 }], { lanciers: 5, tireurs: 5 });
+    const syn = synergies([{ id: 'elastika', row: 2, lane: 0 }, { id: 'trombo', row: 2, lane: 1 }], { lanciers: 5, tireurs: 5, sapeurs: 0, porteurs: 0 });
     expect(syn).toEqual([{ faction: 'Méca', count: 3, bonus: 0.2 }]);
   });
   it('relit la sauvegarde et survit à un contenu abîmé', () => {
@@ -102,5 +104,48 @@ describe('combat', () => {
     expect(s.cleared).toBe(1);
     expect(s.hunt.level).toBe(2);
     expect(troopTotal(s)).toBe(14 - loot.lost);
+  });
+});
+
+describe('P1', () => {
+  it('complète une ancienne sauvegarde sans perdre la progression', () => {
+    const old = { version: 1, lastSaveTime: 5, lancerShare: 0.8, resources: { vis: 777, resine: 1, energie: 0, boulons: 2 }, troops: { lanciers: 9, tireurs: 3 }, buildings: { fonderie: 4, caserne: 2, pile: 1 }, pending: { vis: 1, resine: 0, boulons: 0, xp: 0 }, deploy: { lanciers: 20, tireurs: 15 } };
+    const s = load(9, { getItem: () => JSON.stringify(old), setItem: () => {}, removeItem: () => {} });
+    expect(s.resources).toMatchObject({ vis: 777, cuivre: 50, chitine: 0 });
+    expect(s.buildings).toMatchObject({ fonderie: 4, labo: 0, radar: 0 });
+    expect(s.trainWeights).toMatchObject({ lanciers: 8, tireurs: 2 });
+    expect(troopTotal(s)).toBe(12);
+  });
+  it('le Grenier exige le Radar', () => {
+    const s = newGame(0);
+    s.cleared = 25;
+    selectLevel(s, 26);
+    expect(s.hunt.level).toBe(25);
+    upgradeBuilding(s, 'radar');
+    selectLevel(s, 26);
+    expect(s.hunt).toMatchObject({ level: 26, biome: 'grenier' });
+  });
+  it('forge, équipe et recycle', () => {
+    const s = newGame(0);
+    Object.assign(s.resources, { vis: 1000, cuivre: 100, chitine: 20 });
+    const item = forge(s, seeded(7))!;
+    const before = championStats(s, 'bouchon');
+    equip(s, item.uid, 'bouchon');
+    expect(championStats(s, 'bouchon')).not.toEqual(before);
+    salvage(s, 'Légendaire');
+    expect(s.items).toHaveLength(1);
+    s.items[0].owner = null;
+    salvage(s, 'Légendaire');
+    expect(s.items).toHaveLength(0);
+  });
+  it('la recherche est limitée par le niveau du Labo', () => {
+    const s = newGame(0);
+    Object.assign(s.resources, { vis: 1e6, cuivre: 1e6 });
+    research(s, 'degats');
+    expect(s.research.degats).toBe(0);
+    upgradeBuilding(s, 'labo');
+    research(s, 'degats');
+    research(s, 'degats');
+    expect(s.research.degats).toBe(1);
   });
 });

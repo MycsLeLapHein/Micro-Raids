@@ -1,15 +1,16 @@
 import { BIOMES, biomeOfLevel } from '../../data/biomes';
 import type { EnemyDef } from '../../data/biomes';
 import { CHAMPIONS } from '../../data/champions';
-import { TROOPS } from '../../data/troops';
+import { BALANCE } from '../../data/balance';
+import { TROOP_IDS, TROOPS } from '../../data/troops';
 import { synergies } from '../synergy';
-import { championStats, deployedTroops } from '../team';
+import { championStats, deployedTroops, researchMult } from '../team';
 import type { GameState } from '../types';
 import type { Battle, Unit } from './engine';
 
 const base = {
   gauge: 0, shield: 0, stun: 0, slow: 0, taunt: 0, atkBuff: 0, defBuff: 0, dot: 0, dotTime: 0,
-  troopCount: 0, unitHp: 0, lunge: 0, flash: 0,
+  troopCount: 0, unitHp: 0, lunge: 0, flash: 0, rare: false, splash: false,
 };
 
 function enemy(def: EnemyDef, level: number, row: number, lane: number, id: string, boss = false): Unit {
@@ -26,7 +27,7 @@ function enemy(def: EnemyDef, level: number, row: number, lane: number, id: stri
   };
 }
 
-export function createBattle(s: GameState): Battle {
+export function createBattle(s: GameState, rng: () => number = Math.random): Battle {
   const level = s.hunt.level;
   const biome = BIOMES[biomeOfLevel(level)];
   const troops = deployedTroops(s);
@@ -35,7 +36,7 @@ export function createBattle(s: GameState): Battle {
   const units: Unit[] = [];
 
   s.team.forEach((p, i) => {
-    const d = CHAMPIONS[p.id], st = championStats(p.id, s.champions[p.id]!), m = bonus(d.faction);
+    const d = CHAMPIONS[p.id], st = championStats(s, p.id), m = bonus(d.faction);
     const hp = Math.round(st.hp * m);
     units.push({
       ...base, id: p.id, side: 0, name: d.name, sprite: p.id, row: p.row, lane: p.lane,
@@ -44,14 +45,14 @@ export function createBattle(s: GameState): Battle {
     });
   });
 
-  for (const id of ['lanciers', 'tireurs'] as const) {
+  for (const id of TROOP_IDS) {
     const n = troops[id];
     if (n <= 0) continue;
-    const t = TROOPS[id], m = bonus(t.faction);
-    const unitHp = t.hp * m;
+    const t = TROOPS[id], m = bonus(t.faction ?? '');
+    const unitHp = t.hp * m * researchMult(s, 'blindage');
     units.push({
       ...base, id, side: 0, name: t.name, sprite: id, row: t.row, lane: 3,
-      hp: unitHp * n, maxHp: unitHp * n, atk: t.atk * m, def: t.def, spd: t.spd, ranged: t.ranged,
+      hp: unitHp * n, maxHp: unitHp * n, atk: t.atk * m * researchMult(s, 'degats'), def: t.def, splash: t.splash, spd: t.spd, ranged: t.ranged,
       faction: t.faction, boss: null, champion: null, troop: id, troopCount: n, unitHp, cooldown: 0.7,
     });
   }
@@ -64,6 +65,15 @@ export function createBattle(s: GameState): Battle {
     [1, 0, 2].slice(0, fronts).forEach((lane) => units.push(enemy(biome.front, level, 0, lane, `f${lane}`)));
     const backs = level - biome.first >= 5 ? 2 : 1;
     [0, 2].slice(0, backs).forEach((lane) => units.push(enemy(biome.back, level, 2, lane, `b${lane}`)));
+  }
+
+  // Ennemi rare (Radar-Trombone) : plus costaud, lâche Chitine et équipement.
+  if (level !== biome.last && s.buildings.radar > 0 && rng() < Math.min(BALANCE.rareMax, BALANCE.rarePerRadar * s.buildings.radar)) {
+    const foe = units.find((u) => u.side === 1)!;
+    foe.rare = true;
+    foe.name = `${foe.name} rare`;
+    foe.hp = foe.maxHp = foe.maxHp * 2;
+    foe.atk *= 1.2;
   }
 
   return { units, time: 0, result: null, level, biome: biome.id };

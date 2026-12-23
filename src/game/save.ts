@@ -6,14 +6,17 @@ export function newGame(now: number): GameState {
   return {
     version: 1,
     lastSaveTime: now,
-    resources: { vis: 200, resine: 150, energie: 0, boulons: 900 },
+    resources: { vis: 200, resine: 150, energie: 0, boulons: 900, cuivre: 50, chitine: 0 },
     xp: 0,
-    pending: { vis: 0, resine: 0, boulons: 0, xp: 0 },
-    buildings: { fonderie: 1, caserne: 1, pile: 0 },
-    troops: { lanciers: 8, tireurs: 6 },
+    pending: { vis: 0, resine: 0, boulons: 0, xp: 0, cuivre: 0 },
+    buildings: { fonderie: 1, caserne: 1, pile: 0, labo: 0, radar: 0 },
+    troops: { lanciers: 8, tireurs: 6, sapeurs: 0, porteurs: 0 },
     trainProgress: 0,
-    lancerShare: 0.6,
-    deploy: { lanciers: 20, tireurs: 15 },
+    trainWeights: { lanciers: 6, tireurs: 4, sapeurs: 0, porteurs: 0 },
+    research: { blindage: 0, degats: 0, butin: 0 },
+    items: [],
+    nextUid: 1,
+    deploy: { lanciers: 20, tireurs: 15, sapeurs: 10, porteurs: 10 },
     champions: { bouchon: { level: 1, stars: 1 }, elastika: { level: 1, stars: 1 } },
     team: [ { id: 'bouchon', row: 0, lane: 1 }, { id: 'elastika', row: 2, lane: 1 } ],
     hunt: { biome: 'evier', level: 1, autoAdvance: true },
@@ -29,12 +32,25 @@ export function storage(): Store | null {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 }
 
+/** Complète une sauvegarde plus ancienne avec les champs ajoutés depuis. */
+function migrate(data: GameState & { lancerShare?: number }, now: number): GameState {
+  const base = newGame(now);
+  const out = { ...base, ...data };
+  for (const key of ['resources', 'pending', 'buildings', 'troops', 'deploy', 'trainWeights', 'research'] as const)
+    Object.assign(out, { [key]: { ...base[key], ...data[key] } });
+  if (!data.trainWeights && data.lancerShare !== undefined) {
+    const l = Math.round(data.lancerShare * 10);
+    out.trainWeights = { ...base.trainWeights, lanciers: l, tireurs: 10 - l };
+  }
+  return out;
+}
+
 export function load(now: number, store: Store | null = storage()): GameState {
   try {
     const raw = store?.getItem(SAVE_KEY);
     if (raw) {
       const data = JSON.parse(raw) as GameState;
-      if (data.version === 1 && Number.isFinite(data.lastSaveTime)) return { ...newGame(now), ...data };
+      if (data.version === 1 && Number.isFinite(data.lastSaveTime)) return migrate(data, now);
     }
   } catch { /* sauvegarde illisible : nouvelle partie */ }
   return newGame(now);

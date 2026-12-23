@@ -6,5 +6,5 @@ export const duration = (ms: number) => {
   const m = Math.floor(ms / 60000);
   return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`;
 };
-export const RES = { vis: '🔩', resine: '🍯', energie: '🔋', boulons: '🟡', xp: '⭐' } as const;
+export const RES = { vis: '🔩', resine: '🍯', energie: '🔋', boulons: '🟡', xp: '⭐', cuivre: '🟠', chitine: '🪲' } as const;
 export const RARITY_BG = { R: '#90caf9', SR: '#ce93d8', SSR: '#ffcc33' } as const;

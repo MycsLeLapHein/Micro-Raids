@@ -1,13 +1,24 @@
 import { BALANCE } from '../data/balance';
 import { BIOMES, biomeOfLevel, MAX_LEVEL } from '../data/biomes';
-import { foundryRate, pileMultiplier, upgradeCost } from './economy';
-import type { BiomeId, BuildingId, ChampionId, GameState, TroopId } from './types';
+import { researchCost } from '../data/gear';
+import { foundryRate, pileMultiplier, upgradeCost, upgradeCuivre } from './economy';
+import type { BiomeId, BuildingId, ChampionId, GameState, ResearchId, TroopId } from './types';
 
 export function upgradeBuilding(s: GameState, id: BuildingId) {
   const cost = upgradeCost(id, s.buildings[id]);
-  if (s.resources.vis < cost) return;
+  const cuivre = upgradeCuivre(id, s.buildings[id]);
+  if (s.resources.vis < cost || s.resources.cuivre < cuivre) return;
   s.resources.vis -= cost;
+  s.resources.cuivre -= cuivre;
   s.buildings[id] += 1;
+}
+
+export function research(s: GameState, id: ResearchId) {
+  const c = researchCost(s.research[id]);
+  if (s.research[id] >= s.buildings.labo || s.resources.vis < c.vis || s.resources.cuivre < c.cuivre) return;
+  s.resources.vis -= c.vis;
+  s.resources.cuivre -= c.cuivre;
+  s.research[id] += 1;
 }
 
 export function surcharge(s: GameState) {
@@ -53,7 +64,8 @@ export function setDeploy(s: GameState, id: TroopId, n: number) {
 }
 
 /** Plus haut niveau jouable : le suivant du dernier validé. */
-export const unlockedLevel = (s: GameState) => Math.min(MAX_LEVEL, s.cleared + 1);
+export const unlockedLevel = (s: GameState) =>
+  Math.min(s.buildings.radar > 0 ? MAX_LEVEL : BIOMES.potager.last, s.cleared + 1);
 export const biomeUnlocked = (s: GameState, b: BiomeId) => unlockedLevel(s) >= BIOMES[b].first;
 
 export function selectLevel(s: GameState, level: number) {

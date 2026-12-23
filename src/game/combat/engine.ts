@@ -6,7 +6,7 @@ import type { BiomeId, ChampionId, Faction, TroopId } from '../types';
 export interface Unit {
   id: string; side: 0 | 1; name: string; sprite: string; row: number; lane: number;
   hp: number; maxHp: number; atk: number; def: number; spd: number; ranged: boolean;
-  faction: Faction | null; boss: 'scarabee' | 'araignee' | null; champion: ChampionId | null;
+  faction: Faction | null; boss: 'scarabee' | 'araignee' | 'guepe' | null; rare: boolean; splash: boolean; champion: ChampionId | null;
   troop: TroopId | null; troopCount: number; unitHp: number;
   gauge: number; cooldown: number; shield: number;
   stun: number; slow: number; taunt: number; atkBuff: number; defBuff: number; dot: number; dotTime: number;
@@ -30,7 +30,8 @@ function frontTarget(b: Battle, u: Unit, rng: () => number): Unit | undefined {
   const foes = alive(b, u.side === 0 ? 1 : 0);
   const taunter = foes.find((f) => f.taunt > 0);
   if (taunter) return taunter;
-  const row = Math.min(...foes.map((f) => f.row));
+  // La Guêpe vise l'arrière-ligne.
+  const row = u.boss === 'guepe' ? Math.max(...foes.map((f) => f.row)) : Math.min(...foes.map((f) => f.row));
   return pick(foes.filter((f) => f.row === row), rng);
 }
 
@@ -44,6 +45,8 @@ function hit(from: Unit, to: Unit, raw: number, ev: CombatEvent[], ignoreDef = f
   let dmg = (raw * 100 * BALANCE.damageScale) / (100 + def);
   // Carapace du Scarabée : faible au Feu et à l'Électricité.
   if (to.boss === 'scarabee') dmg *= from.faction === 'Feu' || from.faction === 'Électricité' ? 1.35 : 0.85;
+  // La Guêpe vole : les tirs la touchent mieux que la mêlée.
+  if (to.boss === 'guepe') dmg *= from.ranged ? 1.25 : 0.6;
   dmg = Math.max(1, Math.round(dmg));
   const absorbed = Math.min(to.shield, dmg);
   to.shield -= absorbed;
@@ -75,6 +78,10 @@ function ultimate(b: Battle, u: Unit, ev: CombatEvent[]) {
     const f = [...foes].sort((a, c) => c.atk - a.atk)[0];
     hit(u, f, atk * 1.2, ev);
     f.stun = 3; f.dot = f.maxHp * 0.05; f.dotTime = 5;
+  } else if (u.boss === 'guepe') {
+    name = 'Pluie de Dards';
+    const row = Math.max(...foes.map((f) => f.row));
+    for (const f of foes.filter((x) => x.row === row)) { hit(u, f, atk * 1.3, ev); f.dot = f.maxHp * 0.03; f.dotTime = 4; }
   } else if (u.champion) {
     name = CHAMPIONS[u.champion].ultName;
     switch (u.champion) {
@@ -148,7 +155,10 @@ export function step(b: Battle, dt: number, rng: () => number = Math.random): Co
     if (!target) continue;
     u.lunge = 0.2;
     ev.push({ type: 'attack', from: u, to: target });
-    hit(u, target, attackPower(u) * (0.9 + rng() * 0.2), ev);
+    const power = attackPower(u) * (0.9 + rng() * 0.2);
+    // Les Sapeurs explosent sur toute la ligne visée.
+    const targets = u.splash ? foes.filter((f) => f.row === target.row) : [target];
+    for (const t of targets) hit(u, t, power, ev);
     if (u.champion || u.boss) u.gauge = Math.min(100, u.gauge + (u.boss ? 12 : 18));
   }
   if (!alive(b, 1).length) b.result = 'win';

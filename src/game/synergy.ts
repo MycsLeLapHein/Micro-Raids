@@ -1,5 +1,5 @@
 import { CHAMPIONS } from '../data/champions';
-import { TROOPS } from '../data/troops';
+import { TROOP_IDS, TROOPS } from '../data/troops';
 import type { Faction, Placement, TroopId } from './types';
 
 export interface Synergy { faction: Faction; count: number; bonus: number }
@@ -14,9 +14,9 @@ export function synergies(team: Placement[], troops: Record<TroopId, number>): S
     const f = CHAMPIONS[p.id].faction;
     count.set(f, (count.get(f) ?? 0) + 1);
   }
-  for (const id of ['lanciers', 'tireurs'] as const) {
+  for (const id of TROOP_IDS) {
     const f = TROOPS[id].faction;
-    if (troops[id] > 0 && count.has(f)) count.set(f, count.get(f)! + 1);
+    if (f && troops[id] > 0 && count.has(f)) count.set(f, count.get(f)! + 1);
   }
   return [...count].map(([faction, n]) => ({ faction, count: n, bonus: n >= 5 ? 0.35 : n >= 3 ? 0.2 : n >= 2 ? 0.1 : 0 }));
 }

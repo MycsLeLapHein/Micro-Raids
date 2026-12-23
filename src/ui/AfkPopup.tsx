@@ -14,6 +14,7 @@ export function AfkPopup() {
         <li>{RES.resine} Résine +{fmt(g.resine)}</li>
         <li>{RES.boulons} Boulons Dorés +{fmt(g.boulons)}</li>
         <li>{RES.xp} XP +{fmt(g.xp)}</li>
+        {g.cuivre >= 1 && <li>{RES.cuivre} Cuivre +{fmt(g.cuivre)}</li>}
         <li>🪖 Troupes entraînées +{afk.troops}</li>
       </ul>
       <button className="btn w-full text-lg" onClick={() => closeAfk(true)}>Tout récolter</button>

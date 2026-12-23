@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BALANCE } from '../../data/balance';
 import { CHAMPION_IDS, CHAMPIONS } from '../../data/champions';
+import { GearPanel } from './GearPanel';
 import { levelCost, levelUp, placeChampion, removeChampion } from '../../game/actions';
 import { synergies } from '../../game/synergy';
 import { championPower, championStats, deployedTroops, squadPower } from '../../game/team';
@@ -13,7 +14,7 @@ export function ChampionsTab() {
   const { game } = useGame();
   const [selected, setSelected] = useState<ChampionId>('bouchon');
   const id = game.champions[selected] ? selected : game.team[0]?.id ?? 'bouchon';
-  const owned = game.champions[id]!, d = CHAMPIONS[id], st = championStats(id, owned);
+  const owned = game.champions[id]!, d = CHAMPIONS[id], st = championStats(game, id);
   const inTeam = game.team.some((p) => p.id === id);
   const cost = levelCost(owned.level);
   const syn = synergies(game.team, deployedTroops(game));
@@ -67,7 +68,7 @@ export function ChampionsTab() {
 
       <div className="panel p-3">
         <div className="font-black">{d.name} <span className="text-sm">· {d.role} · {d.faction}</span></div>
-        <div className="text-xs font-bold">PV {st.hp} · ATK {st.atk} · DEF {st.def} · VIT {st.spd} · Puissance {championPower(id, owned)}</div>
+        <div className="text-xs font-bold">PV {st.hp} · ATK {st.atk} · DEF {st.def} · VIT {st.spd} · Puissance {championPower(game, id)}</div>
         <div className="my-1 text-xs"><b>Ultime auto, {d.ultName} :</b> {d.ultText}</div>
         <div className="flex gap-2">
           <button className="btn flex-1 text-sm" disabled={game.xp < cost.xp || game.resources.vis < cost.vis || owned.level >= BALANCE.maxChampionLevel}
@@ -78,6 +79,8 @@ export function ChampionsTab() {
         </div>
         <div className="mt-1 text-xs">XP disponible : {RES.xp} {fmt(game.xp)}</div>
       </div>
+
+      <GearPanel id={id} />
     </div>
   );
 }

@@ -19,7 +19,7 @@ function tickState(game: GameState): AfkReport | null {
   return {
     elapsedMs,
     troops: troopTotal(game) - troops,
-    gains: { vis: p.vis - before.vis, resine: p.resine - before.resine, boulons: p.boulons - before.boulons, xp: p.xp - before.xp },
+    gains: { vis: p.vis - before.vis, resine: p.resine - before.resine, boulons: p.boulons - before.boulons, xp: p.xp - before.xp, cuivre: p.cuivre - before.cuivre },
   };
 }
 

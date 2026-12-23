@@ -39,6 +39,10 @@ tests/              tests Vitest
 
 Les réglages d'équilibrage sont dans `src/data/balance.ts` et `src/data/biomes.ts`.
 
-## Pas encore là (P1 du document de conception)
+## Contenu P1
 
-Équipement RPG, Cuivre et Chitine, Labo-Bocal, Radar-Trombone, Sapeurs, Porteurs de Butin, biomes 3 à 5.
+Cuivre et Chitine, Labo-Bocal (3 recherches), Radar-Trombone (ouvre le Grenier, ennemis rares), Sapeurs-Pétards, Porteurs de Butin, équipement (4 emplacements, 4 raretés, 3 sets, forge) et le Grenier avec la Guêpe Mutante.
+
+## Pas encore là (P2)
+
+Garage, Congélateur, Rat-Roi et Aspirateur-Robot.

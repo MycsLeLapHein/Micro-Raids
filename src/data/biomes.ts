@@ -3,7 +3,7 @@ import type { BiomeId } from '../game/types';
 export interface EnemyDef { name: string; sprite: string; hp: number; atk: number; def: number; spd: number; ranged?: boolean }
 export interface BiomeDef {
   id: BiomeId; name: string; first: number; last: number; power: number;
-  front: EnemyDef; back: EnemyDef; boss: EnemyDef & { kind: 'scarabee' | 'araignee' };
+  front: EnemyDef; back: EnemyDef; boss: EnemyDef & { kind: 'scarabee' | 'araignee' | 'guepe' };
   /** Multiplicateurs de PV / ATK au premier niveau de la zone et croissance par niveau. */
   hpScale: number; atkScale: number; hpGrowth: number; atkGrowth: number;
   colors: { top: string; bottom: string; floor: string; deco: string };
@@ -26,6 +26,15 @@ export const BIOMES: Record<BiomeId, BiomeDef> = {
     hpScale: 3.5, atkScale: 3.4, hpGrowth: 0.2, atkGrowth: 0.15,
     colors: { top: '#4aa3df', bottom: '#d8f08a', floor: '#8a5a33', deco: '#e0453a' },
   },
+  grenier: {
+    id: 'grenier', name: 'Les Montagnes du Grenier', first: 26, last: 40, power: 3000,
+    front: { name: 'Soldat de Plomb', sprite: 'soldat', hp: 800, atk: 80, def: 80, spd: 80 },
+    back: { name: 'Mite Poussiéreuse', sprite: 'mite', hp: 480, atk: 90, def: 35, spd: 105, ranged: true },
+    boss: { kind: 'guepe', name: 'Guêpe Mutante', sprite: 'guepe', hp: 25000, atk: 340, def: 90, spd: 115, ranged: true },
+    hpScale: 10, atkScale: 8, hpGrowth: 0.1, atkGrowth: 0.08,
+    colors: { top: '#3b2d4f', bottom: '#b99a6b', floor: '#a8804f', deco: '#d8c9a3' },
+  },
 };
-export const biomeOfLevel = (level: number): BiomeId => (level <= BIOMES.evier.last ? 'evier' : 'potager');
-export const MAX_LEVEL = BIOMES.potager.last;
+export const biomeOfLevel = (level: number): BiomeId =>
+  level <= BIOMES.evier.last ? 'evier' : level <= BIOMES.potager.last ? 'potager' : 'grenier';
+export const MAX_LEVEL = BIOMES.grenier.last;

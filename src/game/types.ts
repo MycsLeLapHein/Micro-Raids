@@ -1,13 +1,18 @@
 export type Faction = 'Rouille' | 'Feu' | 'Méca' | 'Venin' | 'Électricité';
 export type Rarity = 'R' | 'SR' | 'SSR';
 export type ChampionId = 'bouchon' | 'pyrobic' | 'elastika' | 'docseve' | 'klick' | 'trombo';
-export type TroopId = 'lanciers' | 'tireurs';
-export type BuildingId = 'fonderie' | 'caserne' | 'pile';
-export type BiomeId = 'evier' | 'potager';
+export type TroopId = 'lanciers' | 'tireurs' | 'sapeurs' | 'porteurs';
+export type Slot = 'arme' | 'armure' | 'gadget' | 'relique';
+export type GearRarity = 'Commun' | 'Rare' | 'Épique' | 'Légendaire';
+export type SetId = 'capsule' | 'allumette' | 'ressort';
+export type ResearchId = 'blindage' | 'degats' | 'butin';
+export interface Item { uid: number; slot: Slot; rarity: GearRarity; set: SetId; owner: ChampionId | null }
+export type BuildingId = 'fonderie' | 'caserne' | 'pile' | 'labo' | 'radar';
+export type BiomeId = 'evier' | 'potager' | 'grenier';
 
-export interface Resources { vis: number; resine: number; energie: number; boulons: number }
+export interface Resources { vis: number; resine: number; energie: number; boulons: number; cuivre: number; chitine: number }
 /** Gains en attente du bouton « Tout récolter ». */
-export interface Pending { vis: number; resine: number; boulons: number; xp: number }
+export interface Pending { vis: number; resine: number; boulons: number; xp: number; cuivre: number }
 export interface OwnedChampion { level: number; stars: number }
 /** row : 0 avant-garde, 1 milieu, 2 arrière-garde. lane : 0..2 (haut → bas). */
 export interface Placement { id: ChampionId; row: number; lane: number }
@@ -22,8 +27,11 @@ export interface GameState {
   troops: Record<TroopId, number>;
   /** Fraction d'unité en cours d'entraînement. */
   trainProgress: number;
-  /** Part de Lanciers visée par la Caserne (0..1). */
-  lancerShare: number;
+  /** Poids de chaque type dans l'entraînement de la Caserne (0..10). */
+  trainWeights: Record<TroopId, number>;
+  research: Record<ResearchId, number>;
+  items: Item[];
+  nextUid: number;
   /** Nombre maximal de troupes de chaque type envoyées au combat. */
   deploy: Record<TroopId, number>;
   champions: Partial<Record<ChampionId, OwnedChampion>>;

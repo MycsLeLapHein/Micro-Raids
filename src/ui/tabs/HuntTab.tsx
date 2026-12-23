@@ -49,7 +49,7 @@ export function HuntTab() {
                   </button>
                 ))}
               </div>
-            ) : <p className="mt-2 text-xs">Battez le Scarabée Blindé (niveau 10) pour l'ouvrir.</p>}
+            ) : <p className="mt-2 text-xs">{key === 'grenier' ? "Battez l'Araignée-Loup (niveau 25) et construisez le Radar-Trombone." : "Battez le Scarabée Blindé (niveau 10) pour l'ouvrir."}</p>}
           </div>
         );
       })}

@@ -20,4 +20,9 @@ export const BALANCE = {
   damageScale: 0.5,
   /** Part du butin conservée quand on refarme un niveau déjà validé. */
   repeatLoot: 0.35,
+  /** Chance d'ennemi rare par niveau de Radar. */
+  rarePerRadar: 0.05,
+  rareMax: 0.3,
+  porterBonus: 0.02,
+  porterMax: 0.5,
 };

@@ -11,12 +11,12 @@ interface Floater { x: number; y: number; text: string; color: string; t: number
 interface Shot { x1: number; y1: number; x2: number; y2: number; t: number; color: string }
 
 export function position(u: Unit) {
-  const dx = u.lane === 3 ? [190, 125, 72][u.row] : [195, 125, 55][u.row];
+  const dx = u.troop ? { lanciers: 207, sapeurs: 150, tireurs: 93, porteurs: 40 }[u.troop] : [195, 125, 55][u.row];
   const x = u.side === 0 ? dx : VIEW_W - dx;
   const y = u.lane === 3 ? 292 : 100 + u.lane * 66;
   return { x, y };
 }
-const sizeOf = (u: Unit) => (u.boss ? 120 : u.troop ? 44 : 62);
+const sizeOf = (u: Unit) => (u.boss ? 120 : u.troop ? 36 : 62);
 
 export class BattleRenderer {
   private floaters: Floater[] = [];
@@ -68,6 +68,9 @@ export class BattleRenderer {
       shape('#b0bec5', () => g.rect(30, 45, 90, 24));
       shape('#90a4ae', () => g.rect(420, -5, 30, 95));
       for (const [x, y] of [[126, 70], [135, 92], [435, 102]]) shape(col.deco, () => g.arc(x, y, 6, 0, 7));
+    } else if (id === 'grenier') {
+      for (const [x, y, w, h] of [[10, 20, 80, 60], [40, -10, 50, 32], [390, 30, 90, 50], [300, 48, 60, 30]]) shape('#b98a55', () => g.rect(x, y, w, h));
+      g.beginPath(); for (let k = 0; k <= 4; k++) { g.moveTo(480, 0); g.lineTo(390 + k * 18, 70 - k * 14); } g.strokeStyle = col.deco; g.lineWidth = 1.5; g.stroke(); g.strokeStyle = '#111'; g.lineWidth = 3;
     } else {
       for (let x = -10; x < VIEW_W; x += 34) shape('#4f9d3a', () => { g.moveTo(x, 80); g.quadraticCurveTo(x + 6, 20, x + 26, 4 + (x % 5) * 6); g.quadraticCurveTo(x + 18, 40, x + 22, 80); });
       for (const [x, y] of [[70, 46], [390, 36]]) shape(col.deco, () => g.arc(x, y, 24, 0, 7));
@@ -136,8 +139,8 @@ export class BattleRenderer {
     };
     g.globalAlpha = u.flash > 0 ? 0.55 : 1;
     if (u.troop) {
-      const n = Math.min(3, survivors(u));
-      for (let i = n - 1; i >= 0; i--) draw(x - i * 20 * dir, y, size);
+      const n = Math.min(2, survivors(u));
+      for (let i = n - 1; i >= 0; i--) draw(x - i * 14 * dir, y, size);
     } else draw(x, y, size);
     g.globalAlpha = 1;
 
@@ -145,11 +148,12 @@ export class BattleRenderer {
       g.strokeStyle = '#80d8ff'; g.lineWidth = 4;
       g.beginPath(); g.arc(x, y, size * 0.55, 0, 7); g.stroke();
     }
-    const w = u.boss ? 100 : 48, top = p.y - size / 2 - 6;
+    const w = u.boss ? 100 : u.troop ? 40 : 48, top = p.y - size / 2 - 6;
     this.bar(g, p.x - w / 2, top, w, 5, u.hp / u.maxHp, u.side === 0 ? '#4ade80' : '#ef4444');
     if (u.champion || u.boss) this.bar(g, p.x - w / 2, top + 8, w, 3, u.gauge / 100, '#ffd600');
     g.textAlign = 'center';
-    if (u.troop) this.text(g, `×${survivors(u)}`, p.x + 34 * dir, p.y + 14, 13, '#fff', 1);
+    if (u.troop) this.text(g, `×${survivors(u)}`, p.x, p.y + 30, 12, '#fff', 1);
+    if (u.rare) this.text(g, '✨ RARE', p.x, top - 6, 13, '#ffe14d', 1);
     const status = (u.stun > 0 ? '💫' : '') + (u.dotTime > 0 ? (u.side === 0 ? '☠️' : '🔥') : '') + (u.atkBuff > 0 ? '⚔️' : '') + (u.defBuff > 0 ? '🛡️' : '');
     if (status) { g.font = '12px system-ui'; g.fillText(status, p.x, top - 4); }
   }

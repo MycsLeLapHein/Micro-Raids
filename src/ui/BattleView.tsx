@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { BIOMES } from '../data/biomes';
+import { SLOTS } from '../data/gear';
 import { BattleRenderer, VIEW_H, VIEW_W } from '../render/battleRenderer';
 import { battle, restart, setSpeed, update, useBattleHud } from '../store/battle';
 import { fmt, RES } from './format';
@@ -63,7 +64,9 @@ export function BattleView() {
             <div className="text-sm font-bold">
               {hud.loot.vis > 0 && `${RES.vis} ${fmt(hud.loot.vis)}  `}{RES.resine} {fmt(hud.loot.resine)}  {RES.xp} {fmt(hud.loot.xp)}
               {hud.loot.boulons > 0 && `  ${RES.boulons} ${hud.loot.boulons}`}
+              {hud.loot.cuivre > 0 && `  ${RES.cuivre} ${hud.loot.cuivre}`}{hud.loot.chitine > 0 && `  ${RES.chitine} ${hud.loot.chitine}`}
             </div>
+            {hud.loot.item && <div className="text-sm font-black">{SLOTS[hud.loot.item.slot].icon} {SLOTS[hud.loot.item.slot].name} {hud.loot.item.rarity} !</div>}
             {hud.loot.retreat && <div className="text-xs font-bold">Repli au niveau {hud.loot.retreat} pour refaire des forces.</div>}
             {hud.loot.lost > 0 && <div className="text-xs">{hud.loot.lost} troupe(s) perdue(s)</div>}
           </div>
